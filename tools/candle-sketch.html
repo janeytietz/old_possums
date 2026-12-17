@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Candle clock</title>
+<!-- The candle clock for time blindness: a candle that burns down as a session
+     goes (assets/art/candle.svg, drawn by tools/art-src/candle/make_candle.py).
+     Each red band is five minutes. Here in the real scenes, to choose where it
+     stands, plus the time cues that could go with it. -->
+<style>
+  body { margin: 0; padding: 28px 32px 60px; font: 15px/1.45 -apple-system, system-ui, sans-serif; background: #f6f1e7; color: #1c1913; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 30px 0 6px; }
+  p { margin: 0 0 14px; color: #5d5045; max-width: 64ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  figure { margin: 0; width: 250px; }
+  figure.wide { width: 420px; }
+  figure svg { width: 100%; height: auto; display: block; background: #fbf4e2; border-radius: 4px; }
+  figcaption { font-size: 13px; color: #5d5045; margin-top: 6px; }
+  figcaption b { color: #1c1913; font-weight: 600; }
+  .live { display: flex; gap: 16px; align-items: center; margin: 8px 0 0; }
+  .live input { width: 260px; }
+  .clock { font: 600 28px/1 ui-serif, Georgia, serif; font-variant-numeric: tabular-nums; min-width: 4ch; }
+  button { font: inherit; padding: 4px 12px; cursor: pointer; }
+  ol { margin: 4px 0 0; padding-left: 22px; max-width: 64ch; }
+  ol li { margin-bottom: 10px; }
+  ol li span { display: block; color: #5d5045; font-size: 14px; }
+  .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 2.8s ease-in-out infinite; }
+  @keyframes flicker { 0%, 100% { transform: scale(1, 1) skewX(0deg); } 30% { transform: scale(0.97, 1.05) skewX(-2deg); } 62% { transform: scale(1.02, 0.97) skewX(1.5deg); } }
+  @media (prefers-reduced-motion: reduce) { .flame { animation: none; } }
+</style>
+</head>
+<body>
+<h1>A candle clock</h1>
+<p>Medieval candle clocks were painted with bands so you could tell the time by how far they had burned. Here each red band is five minutes, so the candle is as tall as the time you've set: a 25-minute focus is five bands, a 5-minute break is a stub. It burns down steadily, so you can see how much time is left without reading the clock. It shows in the floating scene window on the Mac too.</p>
+
+<h2>Beside the desk, on a stand</h2>
+<div class="row" id="floor"></div>
+
+<h2>Other moments</h2>
+<div class="row" id="moments"></div>
+
+<h2>Or on the desk</h2>
+<p>A small candle in a dish, in front of the inkwell. Closer to the possum, but it covers the inkwell and has less room to grow, so long sessions get crowded.</p>
+<div class="row" id="desk"></div>
+
+<h2>Try it</h2>
+<p>Drag through a 25-minute focus, or burn the whole thing in 20 seconds.</p>
+<div class="row"><figure class="wide" id="liveFig"></figure></div>
+<div class="live">
+  <span class="clock" id="liveClock">25:00</span>
+  <input id="liveRange" type="range" min="0" max="1500" value="1500" aria-label="Time left" />
+  <button id="liveRun" type="button">Burn it in 20 seconds</button>
+</div>
+
+<h2>Cues that could go with it</h2>
+<ol>
+  <li><b>A quiet bell halfway and five minutes before the end.</b><span>A single soft handbell, so the end of a session or break never takes you by surprise. Just a sound, no pop-ups, so it doesn't break your focus.</span></li>
+  <li><b>When it ends, not just how long is left.</b><span>Under the big clock, and in the Mac menu: "until 3:40". Knowing the end time is often easier than counting down.</span></li>
+  <li><b>How long you've been at it today.</b><span>On breaks: "You've been at your desk 2 hours 10 minutes today, with 4 breaks." The day can slip by as easily as the minutes.</span></li>
+</ol>
+
+<script>
+const BAND = 28;            // drawing units per band (see make_candle.py)
+const MAX_BANDS = 12;
+const PLACES = {
+  // where the candle stands in each drawing, and the drawing's wider frame
+  possum: { floor: { x: 55, y: 480, view: '-20 60 990 950' }, desk: { x: 150, y: 520, view: '80 60 890 950' } },
+  cat: { floor: { x: 82, y: 497, view: '10 50 940 930' }, desk: { x: 182, y: 514, view: '100 50 850 930' } },
+};
+const NS = 'http://www.w3.org/2000/svg';
+const parse = (t) => new DOMParser().parseFromString(t, 'image/svg+xml').documentElement;
+const get = async (u) => parse(await (await fetch(`${u}?v=${Date.now()}`)).text());
+
+/** Minutes per band: five, until a session is too long to fit twelve bands. */
+const perBand = (total) => (total <= 60 ? 5 : total <= 120 ? 10 : 20);
+
+let uid = 0;
+function scene(art, candle, beast, place, { total = 25, left = 25, lit = true, smoke = false }) {
+  const p = PLACES[beast][place];
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', p.view);
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('transform', `translate(${p.x} ${p.y})`);
+  const id = `burn${uid++}`;
+  const clip = document.createElementNS(NS, 'clipPath');
+  clip.id = id;
+  const rect = document.createElementNS(NS, 'rect');
+  rect.setAttribute('x', -60); rect.setAttribute('width', 120);
+  clip.append(rect);
+  const stand = candle.querySelector(place === 'floor' ? '.stand-floor' : '.stand-desk').cloneNode(true);
+  const wax = candle.querySelector('.wax').cloneNode(true);
+  wax.setAttribute('clip-path', `url(#${id})`);
+  const top = candle.querySelector('.top').cloneNode(true);
+  g.append(clip, stand, wax, top);
+  // the candle goes behind the desk drawing when on the floor, in front of it on the desk
+  const body = [...art.cloneNode(true).childNodes];
+  if (place === 'floor') svg.append(g, ...body); else svg.append(...body, g);
+  svg.setBurn = (lft, tot = total, state = { lit, smoke }) => {
+    const len = Math.max(0, (lft / perBand(tot)) * BAND);
+    rect.setAttribute('y', -len - 2);
+    rect.setAttribute('height', len + 40);
+    top.setAttribute('transform', `translate(0 ${-len})`);
+    top.querySelector('.flame').style.display = state.lit ? '' : 'none';
+    top.querySelector('.smoke').style.display = state.smoke ? '' : 'none';
+  };
+  svg.setBurn(left, total, { lit, smoke });
+  return svg;
+}
+
+function fig(host, svg, caption, wide) {
+  const f = document.createElement('figure');
+  if (wide) f.className = 'wide';
+  f.append(svg);
+  const c = document.createElement('figcaption');
+  c.innerHTML = caption;
+  f.append(c);
+  host.append(f);
+  return f;
+}
+
+(async () => {
+  const [candle, possum, cat] = await Promise.all([
+    get('../assets/art/candle.svg'), get('../assets/art/possum-writing.svg'), get('../assets/art/cat-writing.svg'),
+  ]);
+  const $ = (id) => document.getElementById(id);
+  fig($('floor'), scene(possum, candle, 'possum', 'floor', { left: 25, lit: false }), '<b>Before you start.</b> A fresh 25-minute candle, five bands, unlit.');
+  fig($('floor'), scene(possum, candle, 'possum', 'floor', { left: 12 }), '<b>12 minutes left.</b> Just under half burned.');
+  fig($('floor'), scene(possum, candle, 'possum', 'floor', { left: 3 }), '<b>3 minutes left.</b> Down to the last band.');
+  fig($('moments'), scene(possum, candle, 'possum', 'floor', { left: 16, lit: false, smoke: true }), '<b>Paused.</b> Snuffed out, with a wisp of smoke, until you start again.');
+  fig($('moments'), scene(possum, candle, 'possum', 'floor', { total: 5, left: 4 }), '<b>Short break.</b> A 5-minute stub, so breaks look short too.');
+  fig($('moments'), scene(possum, candle, 'possum', 'floor', { total: 50, left: 50, lit: false }), '<b>A 50-minute focus.</b> Ten bands, so a long session looks long.');
+  fig($('moments'), scene(cat, candle, 'cat', 'floor', { left: 18 }), '<b>With the cat.</b> The same candle beside its desk.');
+  fig($('desk'), scene(possum, candle, 'possum', 'desk', { left: 18 }), '<b>On the desk,</b> 18 minutes left.');
+  fig($('desk'), scene(cat, candle, 'cat', 'desk', { left: 18 }), '<b>The cat’s desk,</b> 18 minutes left.');
+
+  const live = scene(possum, candle, 'possum', 'floor', { left: 25 });
+  $('liveFig').append(live);
+  const range = $('liveRange');
+  const show = () => {
+    const s = +range.value;
+    live.setBurn(s / 60, 25, { lit: s > 0, smoke: s === 0 });
+    $('liveClock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  range.addEventListener('input', show);
+  let timer = null;
+  $('liveRun').addEventListener('click', () => {
+    clearInterval(timer);
+    range.value = 1500; show();
+    const start = performance.now();
+    timer = setInterval(() => {
+      const s = Math.max(0, 1500 - Math.round(((performance.now() - start) / 20000) * 1500));
+      range.value = s; show();
+      if (s === 0) clearInterval(timer);
+    }, 50);
+  });
+  show();
+})();
+</script>
+</body>
+</html>
