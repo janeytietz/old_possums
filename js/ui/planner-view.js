@@ -1,7 +1,8 @@
 // The planner: the whole page is one sheet of the book, with your buddy peering
 // over its top edge. Pages (ribbon bookmarks): Today, Week (the spread), Columns
 // (a column per day, drag tasks between them), Board, Month, Projects, Archive,
-// Tally and Notes, plus the task editor.
+// Tally, Hours, Notes and the Post, plus the task editor. Which pages show is
+// yours to choose (js/pages.js).
 
 import { state, update, on } from '../store.js';
 import { $, $$, el, dayKey, cleanText } from '../util.js';
@@ -12,6 +13,9 @@ import {
 } from '../planner.js';
 import { renderStats } from './stats.js';
 import { renderHours } from './hours-view.js';
+import { renderPost } from './post-view.js';
+import { pageShown } from '../pages.js';
+import { freshLetters } from '../inbox.js';
 import { sortNotes } from '../notes-sort.js';
 import { sortWithClaude, hasKey, SortError } from '../claude-sort.js';
 import { sortOnThisMac, macSort } from '../mac-sort.js';
@@ -32,8 +36,12 @@ export function initPlanner({ onFinished } = {}) {
   const dlg = $('#taskDialog');
   let editingId = null;
 
-  const tab = () => state.planner.tab || 'board';
-  const setTab = (t) => update('planner', (s) => { s.planner.tab = t; });
+  // A page you've tucked away opens as Today instead.
+  const tab = () => (pageShown(state.planner.tab) ? state.planner.tab : 'today');
+  const setTab = (t) => update('planner', (s) => {
+    s.planner.tab = t;
+    if (t === 'post') s.inbox.noted = dayKey(); // you've seen the post: no note on the timer today
+  });
 
   // ── Shell ──
   function open(t) {
@@ -87,9 +95,18 @@ export function initPlanner({ onFinished } = {}) {
     if (root.hidden) return;
     renderPeek();
     renderProjectFilter();
-    $$('[data-ptab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ptab === tab())));
-    $('#plannerProject').hidden = ['projects', 'progress', 'notes', 'hours'].includes(tab());
-    const views = { today, week, columns, board, projects: projectsView, calendar, archive, progress, notes, hours: () => renderHours(render) };
+    $$('[data-ptab]').forEach((b) => {
+      b.hidden = !pageShown(b.dataset.ptab);
+      b.setAttribute('aria-selected', String(b.dataset.ptab === tab()));
+    });
+    const waiting = freshLetters().length;
+    $('#postBadge').hidden = !waiting;
+    $('#postBadge').textContent = waiting;
+    $('[data-ptab="post"]').setAttribute('aria-label', waiting ? `Post, ${waiting} waiting` : 'Post');
+    $('#plannerProject').hidden = ['projects', 'progress', 'notes', 'hours', 'post'].includes(tab());
+    $('#newTask').hidden = tab() === 'post'; // the post is for sorting what came, not adding
+    const openSettings = () => { $('#settingsBtn').click(); $('#inboxBox')?.scrollIntoView({ block: 'center' }); };
+    const views = { today, week, columns, board, projects: projectsView, calendar, archive, progress, notes, hours: () => renderHours(render), post: () => renderPost({ rerender: render, openSettings }) };
     // Pages without their own heading row get one, under the ribbons.
     const TITLES = { board: 'The board', projects: 'Projects', archive: 'The archive', progress: 'The tally', notes: 'Pour out your notes' };
     const page = (views[tab()] || board)();
@@ -609,6 +626,8 @@ export function initPlanner({ onFinished } = {}) {
   on('stats', () => { if (tab() === 'progress') render(); });
   on('log', () => { if (tab() === 'hours') render(); });
   on('notesAdded', () => { if (tab() === 'notes') render(); });
+  on('inbox', render);
+  on('timesheet', render);
   on('all', render);
 
   return { open, close, edit, render, get isOpen() { return !root.hidden; } };

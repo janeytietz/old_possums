@@ -16,6 +16,10 @@ import WebKit
 ///   { type: "quiet", on, onName, offName }   Quiet my Mac: run the person's Do Not Disturb shortcuts (Quiet.swift)
 ///   { type: "listShortcuts" }         answered with window.possumNative.shortcuts([names])
 ///   { type: "grabArea", on }           the pointer is over somewhere that moves the window (MainWebView)
+///   { type: "inboxHello" | "inboxRead" }   read the task inbox folder (Inbox.swift); answered with
+///                                     window.possumNative.inbox(files, folderName, picked)
+///   { type: "inboxPickFolder" }       choose the task inbox folder to watch
+///   { type: "inboxForget" }           stop watching it
 /// Mac -> web app: window.possumNative.command("toggle" | "skip" | "completeTask" | "toggleTask" | "addTask" | "setDuration", arg)
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private var window: NSWindow!
@@ -25,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var widget: WidgetPanel!
     private let notifier = Notifier()
     private let quiet = Quiet()
+    private var inbox: InboxWatcher!
     private var state = TimerState()
     /// `OldPossum --selftest`: report what the bridge sees, drive the timer from
     /// the Mac side, open the scene window, then quit. Used to check a build.
@@ -61,6 +66,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             onSetMinutes: { [weak self] which, minutes in self?.command("setDuration", arg: ["which": which, "minutes": minutes]) }
         )
         widget = WidgetPanel(makeWebView: { [weak self] frame in self!.makeWebView(frame: frame, draggable: true) })
+        // Feeds go to the page as data (arguments), never pasted into script.
+        inbox = InboxWatcher { [weak self] files, folder, picked in
+            if self?.selfTest == true { print("inbox: \(files.count) feed(s) from \"\(folder)\"") }
+            self?.webView.callAsyncJavaScript("window.possumNative && window.possumNative.inbox && window.possumNative.inbox(files, folder, picked)",
+                                              arguments: ["files": files, "folder": folder, "picked": picked], in: nil, in: .page, completionHandler: nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -117,6 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 self?.webView.callAsyncJavaScript("window.possumNative && window.possumNative.shortcuts(names)",
                                                   arguments: ["names": names], in: nil, in: .page, completionHandler: nil)
             }
+        case "inboxHello", "inboxRead":
+            inbox.read()
+        case "inboxPickFolder":
+            inbox.choose(for: window)
+        case "inboxForget":
+            inbox.forget()
         case "widget":
             widget.toggle()
             if widget.isOpen { widget.push(state) }

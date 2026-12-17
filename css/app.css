@@ -807,3 +807,94 @@ body[data-backdrop='vault'] .mode[aria-checked='true']::before { filter: brightn
 .hours-entries .strike { font-size: 14px; }
 /* In a meeting, this session's tasks step aside (the pig stays, for stray thoughts). */
 body[data-phase='meeting'] .side-right .leaf[aria-labelledby='sessionTitle'] { display: none !important; }
+
+/* ── The post: letters from a task inbox (js/ui/post-view.js) ─────────────── */
+.ribbon .badge { position: absolute; top: 4px; right: -9px; min-width: 22px; height: 22px; font-size: 13px; font-weight: 700; border: 1.5px solid var(--ink); }
+.post-spread { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.post-spread .rubric { margin: 0 0 4px; }
+.from-line { margin: 0 0 12px; font-size: 15px; font-style: italic; color: var(--ink-2); }
+.from-line b { font-style: normal; color: var(--ink); }
+.keep-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 6px; }
+.keep-row .aside { margin: 0; }
+.letter { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 14px; padding: 14px 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C 80 2.6 150 5.2 240 3.8 C 330 2.4 420 5 510 3.6 C 550 3 580 4.4 600 3.8' fill='none' stroke='%23857563' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat; }
+.letter .p-initial { margin-top: 3px; }
+.letter-body { min-width: 0; }
+.letter .title { margin: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.letter .ctx { margin: 2px 0 0; font-size: 15px; font-style: italic; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.letter .file { margin: 6px 0 0; font-size: 15px; }
+.letter .file select { display: inline-block; width: auto; max-width: 100%; min-height: 30px; padding-top: 0; font-size: 15px; font-weight: 600; }
+.letter .due { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--red); text-align: right; white-space: nowrap; }
+.letter .due.later { color: var(--ink-2); font-weight: 500; }
+.letter .acts { grid-column: 2 / 4; display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.letter .acts .btn { min-height: 34px; padding: 4px 18px; }
+.manicule { grid-column: 2 / 4; margin: 6px 0 0; font-size: 15px; font-style: italic; color: var(--red); }
+.manicule span { font-style: normal; font-size: 18px; margin-right: 6px; }
+.fold { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 16px; padding: 10px 12px; background: var(--paper-2); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.fold b { font-weight: 600; }
+.fold .aside { margin: 0; }
+.fold .link-btn { margin-left: auto; }
+.kept { margin: 0; padding: 0; list-style: none; }
+.kept li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 0; font-size: 15px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C 80 2.6 150 5.2 240 3.8 C 330 2.4 420 5 510 3.6 C 550 3 580 4.4 600 3.8' fill='none' stroke='%23857563' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat; }
+.kept .where { font-style: italic; color: var(--ink-2); }
+.kept .struck { text-decoration: line-through; text-decoration-color: var(--red); color: var(--ink-2); }
+.post-spread .source { margin-top: 18px; font-size: 15px; }
+.post-spread .source p { margin: 0 0 4px; }
+.post-spread .source h3 { font-size: 20px; }
+/* The day's tidings: the left page, when the inbox sends them */
+.post-spread.with-tidings { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.post-spread.with-tidings .spread-right { display: block; }
+.post-spread.with-tidings .kept-head { margin-top: 22px; }
+.tidings .masthead { text-align: center; padding: 8px 0 6px; border-top: 3px double var(--ink); border-bottom: 1.5px solid var(--ink); }
+.tidings .masthead .name { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; color: var(--ink); filter: url(#hand); }
+.tidings .masthead .name .initial { color: var(--red); font-size: 1.25em; }
+.tidings .edition { margin: 2px 0 0; font-size: 13.5px; font-style: italic; color: var(--ink-2); }
+.tidings .t-section { margin: 16px 0 2px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red); filter: none; }
+.tidings .t-section::first-letter { font-size: inherit; }
+.tiding { position: relative; padding: 6px 0 6px 20px; overflow-wrap: anywhere; }
+.tiding::before { content: '¶'; position: absolute; left: 0; top: 6px; font-size: 15.5px; line-height: 1.45; color: var(--red); font-weight: 700; }
+.tiding p { margin: 0; }
+.tiding .text { font-size: 15.5px; line-height: 1.45; }
+.tiding .why { font-style: italic; color: var(--ink-2); font-size: 13.5px; }
+.tiding .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 14px; line-height: 1.5; }
+.tiding .from { font-style: italic; color: var(--ink-2); }
+.tiding .link-btn { font-size: 14px; }
+.tiding .made-note { font-style: italic; color: var(--ink-2); }
+/* "Make it a task" waits until you point at a line (or reach it by keyboard). */
+.tiding .make { opacity: 0; transition: opacity 0.15s; }
+.tiding:hover .make, .tiding:focus-within .make { opacity: 1; }
+@media (hover: none) { .tiding .make { opacity: 1; } }
+.tidings .the-end { margin: 14px 0 0; padding-top: 10px; text-align: center; font-style: italic; color: var(--ink-2); font-size: 15px; border-top: 1.5px solid var(--ink); }
+.tidings .leaf-mark { display: block; color: var(--red); font-style: normal; font-size: 20px; line-height: 1; margin-bottom: 4px; }
+@media (max-width: 860px), (max-height: 620px) {
+  .post-spread, .post-spread.with-tidings { grid-template-columns: 1fr; }
+  .post-spread .spread-right { margin-top: 24px; }
+}
+/* On the timer, before you start */
+.post-note { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin: 12px 0 0; font-size: 16px; color: var(--on-page); }
+.post-note .link-btn { color: var(--on-page); font-size: 16px; }
+.seal { width: 26px; height: 26px; flex: none; }
+
+/* ── Your planner: which pages it keeps (Settings) ─────────────────────────── */
+.chooser { display: flex; flex-wrap: wrap; gap: 14px 4px; margin: 14px 0 4px; min-height: 96px; align-items: flex-start; }
+.pick { display: grid; justify-items: center; gap: 4px; width: 66px; }
+.pick .ribbon { cursor: pointer; }
+.pick .ribbon[aria-pressed='true'] { height: 66px; }
+.pick .ribbon[aria-pressed='true']:hover { height: 70px; }
+.pick.fixed .ribbon, .pick.fixed .ribbon:hover { cursor: default; height: 66px; }
+/* Tucked away: rolled up to a stub, the colour faded. */
+.pick .ribbon[aria-pressed='false'] { height: 24px; padding-top: 4px; color: transparent; }
+.pick .ribbon[aria-pressed='false']:hover { height: 30px; }
+.pick .ribbon[aria-pressed='false']::after { display: none; }
+.pick .ribbon[aria-pressed='false']::before { clip-path: none; opacity: 0.4; border: 1.5px solid var(--ink); filter: none; }
+.pick .roll { width: 66px; height: 12px; margin-top: -9px; border: 1.8px solid var(--ink); border-radius: 999px; background: linear-gradient(var(--rib) 0 45%, var(--rib-dark) 45%); opacity: 0.75; pointer-events: none; }
+.pick .ribbon[aria-pressed='true'] + .roll { display: none; }
+.pick .note { font-size: 12.5px; font-style: italic; color: var(--ink-2); text-align: center; line-height: 1.2; min-height: 15px; }
+.comes-goes { margin: 4px 0 0; padding: 0; list-style: none; }
+.comes-goes li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; font-size: 16px; }
+.comes-goes .dot { flex: none; width: 13px; height: 13px; border: 1.5px solid var(--ink); background: var(--rib); transform: translateY(1px) rotate(45deg); }
+.comes-goes .muted { color: var(--ink-2); font-style: italic; }
+
+/* ── A task inbox (Settings, Your records) ─────────────────────────────────── */
+.inbox-set { margin-top: 18px; }
+.inbox-feeds { margin: 6px 0 0; padding: 0 0 0 20px; font-size: 15px; }
+.inbox-feeds li { margin: 2px 0; }

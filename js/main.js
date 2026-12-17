@@ -24,6 +24,8 @@ import { initCards } from './ui/cards-view.js';
 import { initPig } from './ui/pig-view.js';
 import { pourIntoNotes } from './pig.js';
 import { initWindowDrag } from './window-drag.js';
+import { startInbox, bringIn } from './inbox.js';
+import { postNoteText, reportBrought } from './ui/post-view.js';
 import * as cards from './cards.js';
 import { toast } from './ui/toast.js';
 import { createScene, buddyPreview, buddyFace } from './scene/scene.js';
@@ -78,6 +80,7 @@ let room = null;
 let hiddenSince = document.hidden ? Date.now() : 0;
 let lastStatus = null;
 let lastScreen = null;
+let postNoteShown = false;
 let breakIdea = pick(BREAK_IDEAS);
 
 const scene = createScene($('#scene'), { onBuddyClick: () => pet() });
@@ -183,6 +186,40 @@ function renderHeld() {
     : el('p', { class: 'none' }, 'Nothing waited for you. A quiet session.'));
 }
 
+// ── Letters in the post ─────────────────────────────────────────────────────
+// Said once a day at most, and only when you're choosing what to do next:
+// before you start, or when a break has ended. Never during focus, never as a
+// break begins (a break is for getting away from work).
+function renderPostNote(s) {
+  const text = s === 'idle' && state.inbox.noted !== dayKey() ? postNoteText() : '';
+  postNoteShown = !!text;
+  $('#postNote').hidden = !text;
+  $('#postNoteText').textContent = text;
+}
+const openPost = () => planner.open('post');
+$('#openPost').addEventListener('click', openPost);
+on('inbox', () => renderPostNote(screen()));
+
+// A feed file dropped anywhere on the page comes in as letters. (Without this,
+// the browser would open the file in place of Old Possum.)
+const carriesFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', (e) => { if (carriesFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', async (e) => {
+  if (!carriesFiles(e)) return;
+  e.preventDefault();
+  const files = [...e.dataTransfer.files].filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+  if (!files.length) return toast('Old Possum takes task inbox files here: they end in _possum_inbox.json.');
+  const results = [];
+  for (const file of files) {
+    try {
+      results.push(bringIn(await file.text(), { name: file.name, source: 'file' }));
+    } catch (err) {
+      results.push({ error: err.message, name: file.name });
+    }
+  }
+  reportBrought(results, openPost);
+});
+
 // ── Fitting the page ────────────────────────────────────────────────────────
 // The header can wrap and the timer block changes height with the screen, so
 // measure them: the timer sits under the header, the buddy under the timer.
@@ -216,6 +253,8 @@ function renderScreen() {
     if (s === 'work') {
       scene.hush();
       update('held', (st) => { st.held = []; });
+      // You saw the note about letters and started anyway: that's it for today.
+      if (postNoteShown) update('inbox', (st) => { st.inbox.noted = dayKey(); });
     }
     if (prev === 'work') handOverPigThoughts(s);
     if (prev === 'work' && state.held.length) {
@@ -233,6 +272,7 @@ function renderScreen() {
   }
   $('#breakIdea').textContent = breakIdea;
   renderHeld();
+  renderPostNote(s);
   pip.update();
   tellMac();
 }
@@ -798,7 +838,7 @@ $('#chatForm').addEventListener('submit', (e) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────────────────
-initSettings({ timer, buddyPreview });
+initSettings({ timer, buddyPreview, openPost });
 
 // ── The hungry pig ──────────────────────────────────────────────────────────
 initPig({ working, hold });
@@ -867,6 +907,7 @@ renderScreen();
 renderProgress();
 lastStatus = myStatus();
 setTimeout(checkReminders, 1500);
+startInbox({ onPicked: (results) => reportBrought(results.length ? results : [{ error: `No task inbox files in “${state.inbox.folder}” yet. They end in _possum_inbox.json.` }], openPost) });
 
 if (state._migrated) toast('Brought over your tasks, notes and stats from the old version.', { timeout: 7000 });
 if (finishedAway) toast(`Your ${PHASES[finishedAway].toLowerCase()} finished while you were away.`, { timeout: 7000 });

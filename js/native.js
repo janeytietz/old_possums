@@ -5,6 +5,7 @@
 //   send(msg)           message the Mac app (see mac/Sources/OldPossum/AppDelegate.swift)
 //   onCommand(name, fn) the menu bar or scene window asks for 'toggle' / 'skip' /
 //                       'completeTask' (with the task's id)
+//   onInboxFiles(fn)    the task inbox feeds in the folder the Mac app watches
 
 const handler = window.webkit?.messageHandlers?.possum;
 export const isMac = !!(handler && window.possumMac);
@@ -21,6 +22,11 @@ export function send(msg) {
 const commands = {};
 export function onCommand(name, fn) {
   commands[name] = fn;
+}
+
+let inboxFiles = null;
+export function onInboxFiles(fn) {
+  inboxFiles = fn;
 }
 
 // Sorting notes on this Mac with Apple Intelligence (mac/Sources/OldPossum/OnDeviceSorter.swift).
@@ -55,6 +61,8 @@ export function listShortcuts() {
 
 window.possumNative = {
   command: (name, arg) => commands[name]?.(arg),
+  // [{ name, text, modified }], the folder's name, and whether you just chose it
+  inbox: (files, folder, picked) => inboxFiles?.(files, String(folder || ''), !!picked),
   shortcuts(names) {
     const done = shortcutsWanted;
     shortcutsWanted = null;
