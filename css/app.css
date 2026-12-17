@@ -557,11 +557,6 @@ textarea.grid-paper { flex: 1; min-height: 280px; border: 0; padding: 4px 6px; l
 .pig-pop { position: absolute; left: 0; bottom: calc(100% + 10px); width: min(320px, 86vw); }
 .pig-pop .rubric { padding-right: 52px; }
 .pig-close { position: absolute; top: 18px; right: 20px; font-size: 14px; }
-.pig-list { list-style: none; margin: 0; padding: 0; }
-.pig-list li { padding: 8px 0 10px; }
-.pig-list .thought { display: block; font-size: 16px; }
-.pig-acts { display: flex; gap: 16px; margin-top: 4px; }
-.pig-acts .link-btn { font-size: 14px; }
 .planner-pig { position: absolute; top: 94px; right: 430px; z-index: 6; width: 76px; height: 84px; } /* perched on the page's top edge, left of your buddy */
 .planner-pig.drop .pig-art { transform: scale(1.14) rotate(-5deg); }
 .planner.dragging .planner-pig .pig-art { animation: tub-wobble 1.4s ease-in-out infinite; }
@@ -775,3 +770,131 @@ body.widget[data-backdrop='vault'] .w-phase { color: #f2a48c; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .inscribe .ch { animation: none !important; opacity: 1; }
 }
+
+/* ── What kind of time: three words under the timer; the chosen one ringed in
+   red ink, the way a rubricator marks a word on the page ── */
+.modes { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 4px; margin-top: 8px; }
+.mode { position: relative; border: 0; background: transparent; color: var(--on-page-2); font-size: 16px; padding: 6px 14px; cursor: pointer; }
+.mode:hover { color: var(--on-page); }
+.mode[aria-checked='true'] { color: var(--on-page); font-weight: 600; }
+.mode[aria-checked='true']::before {
+  content: ''; position: absolute; inset: -2px -4px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 40' preserveAspectRatio='none'%3E%3Cpath d='M14 27 C 4 19 14 7 44 5 C 76 3 112 6 114 19 C 116 31 86 37 56 36 C 28 35 7 31 6 21 C 5 13 18 8 30 7' fill='none' stroke='%23a8432e' stroke-width='2.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+body[data-backdrop='vault'] .mode[aria-checked='true']::before { filter: brightness(1.6); }
+
+/* ── Hours: a ledger, ruled like an account book (double red rules, totals ruled off) ── */
+.hours-page { max-width: 880px; }
+.ledger-wrap { overflow-x: auto; margin: 6px 0 4px; }
+.ledger { border-collapse: collapse; width: 100%; min-width: 640px; background: var(--paper); font-size: 15px; }
+.ledger th, .ledger td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger td { font-family: var(--num); font-size: 17px; }
+.ledger thead th { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red); border-bottom: 3px double var(--red); }
+.ledger thead th:first-child, .ledger tbody th, .ledger tfoot th { text-align: left; }
+.ledger tbody th { font-weight: 600; white-space: normal; }
+.ledger .sum { border-left: 1px solid var(--red); }
+.ledger tfoot th, .ledger tfoot td { border-top: 3px double var(--red); border-bottom: 0; font-weight: 700; }
+.ledger .today { background: color-mix(in srgb, var(--ochre) 16%, transparent); }
+.ledger .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 1px solid var(--ink); border-radius: 50%; vertical-align: 1px; }
+.hours-actions { margin-bottom: 4px; }
+.hours-h { margin: 24px 0 2px; }
+.hours-day h5 { margin: 12px 0 2px; font-size: 16px; font-weight: 700; }
+.hours-entries { list-style: none; margin: 0; padding: 0; }
+.hours-entries li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.hours-entries .when { min-width: 9.5em; font-family: var(--num); font-variant-numeric: tabular-nums; }
+.hours-entries .what { flex: 1; min-width: 0; }
+.hours-entries .what i { color: var(--ink-2); }
+.hours-entries .strike { font-size: 14px; }
+/* In a meeting, this session's tasks step aside (the pig stays, for stray thoughts). */
+body[data-phase='meeting'] .side-right .leaf[aria-labelledby='sessionTitle'] { display: none !important; }
+
+/* ── The post: letters from a task inbox (js/ui/post-view.js) ─────────────── */
+.ribbon .badge { position: absolute; top: 4px; right: -9px; min-width: 22px; height: 22px; font-size: 13px; font-weight: 700; border: 1.5px solid var(--ink); }
+.post-spread { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.post-spread .rubric { margin: 0 0 4px; }
+.from-line { margin: 0 0 12px; font-size: 15px; font-style: italic; color: var(--ink-2); }
+.from-line b { font-style: normal; color: var(--ink); }
+.keep-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 6px; }
+.keep-row .aside { margin: 0; }
+.letter { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px 14px; padding: 14px 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C 80 2.6 150 5.2 240 3.8 C 330 2.4 420 5 510 3.6 C 550 3 580 4.4 600 3.8' fill='none' stroke='%23857563' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat; }
+.letter .p-initial { margin-top: 3px; }
+.letter-body { min-width: 0; }
+.letter .title { margin: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.letter .ctx { margin: 2px 0 0; font-size: 15px; font-style: italic; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.letter .file { margin: 6px 0 0; font-size: 15px; }
+.letter .file select { display: inline-block; width: auto; max-width: 100%; min-height: 30px; padding-top: 0; font-size: 15px; font-weight: 600; }
+.letter .due { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--red); text-align: right; white-space: nowrap; }
+.letter .due.later { color: var(--ink-2); font-weight: 500; }
+.letter .acts { grid-column: 2 / 4; display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.letter .acts .btn { min-height: 34px; padding: 4px 18px; }
+.manicule { grid-column: 2 / 4; margin: 6px 0 0; font-size: 15px; font-style: italic; color: var(--red); }
+.manicule span { font-style: normal; font-size: 18px; margin-right: 6px; }
+.fold { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 16px; padding: 10px 12px; background: var(--paper-2); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.fold b { font-weight: 600; }
+.fold .aside { margin: 0; }
+.fold .link-btn { margin-left: auto; }
+.kept { margin: 0; padding: 0; list-style: none; }
+.kept li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 0; font-size: 15px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C 80 2.6 150 5.2 240 3.8 C 330 2.4 420 5 510 3.6 C 550 3 580 4.4 600 3.8' fill='none' stroke='%23857563' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat; }
+.kept .where { font-style: italic; color: var(--ink-2); }
+.kept .struck { text-decoration: line-through; text-decoration-color: var(--red); color: var(--ink-2); }
+.post-spread .source { margin-top: 18px; font-size: 15px; }
+.post-spread .source p { margin: 0 0 4px; }
+.post-spread .source h3 { font-size: 20px; }
+/* The day's tidings: the left page, when the inbox sends them */
+.post-spread.with-tidings { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.post-spread.with-tidings .spread-right { display: block; }
+.post-spread.with-tidings .kept-head { margin-top: 22px; }
+.tidings .masthead { text-align: center; padding: 8px 0 6px; border-top: 3px double var(--ink); border-bottom: 1.5px solid var(--ink); }
+.tidings .masthead .name { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; color: var(--ink); filter: url(#hand); }
+.tidings .masthead .name .initial { color: var(--red); font-size: 1.25em; }
+.tidings .edition { margin: 2px 0 0; font-size: 13.5px; font-style: italic; color: var(--ink-2); }
+.tidings .t-section { margin: 16px 0 2px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red); filter: none; }
+.tidings .t-section::first-letter { font-size: inherit; }
+.tiding { position: relative; padding: 6px 0 6px 20px; overflow-wrap: anywhere; }
+.tiding::before { content: '¶'; position: absolute; left: 0; top: 6px; font-size: 15.5px; line-height: 1.45; color: var(--red); font-weight: 700; }
+.tiding p { margin: 0; }
+.tiding .text { font-size: 15.5px; line-height: 1.45; }
+.tiding .why { font-style: italic; color: var(--ink-2); font-size: 13.5px; }
+.tiding .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 14px; line-height: 1.5; }
+.tiding .from { font-style: italic; color: var(--ink-2); }
+.tiding .link-btn { font-size: 14px; }
+.tiding .made-note { font-style: italic; color: var(--ink-2); }
+/* "Make it a task" waits until you point at a line (or reach it by keyboard). */
+.tiding .make { opacity: 0; transition: opacity 0.15s; }
+.tiding:hover .make, .tiding:focus-within .make { opacity: 1; }
+@media (hover: none) { .tiding .make { opacity: 1; } }
+.tidings .the-end { margin: 14px 0 0; padding-top: 10px; text-align: center; font-style: italic; color: var(--ink-2); font-size: 15px; border-top: 1.5px solid var(--ink); }
+.tidings .leaf-mark { display: block; color: var(--red); font-style: normal; font-size: 20px; line-height: 1; margin-bottom: 4px; }
+@media (max-width: 860px), (max-height: 620px) {
+  .post-spread, .post-spread.with-tidings { grid-template-columns: 1fr; }
+  .post-spread .spread-right { margin-top: 24px; }
+}
+/* On the timer, before you start */
+.post-note { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin: 12px 0 0; font-size: 16px; color: var(--on-page); }
+.post-note .link-btn { color: var(--on-page); font-size: 16px; }
+.seal { width: 26px; height: 26px; flex: none; }
+
+/* ── Your planner: which pages it keeps (Settings) ─────────────────────────── */
+.chooser { display: flex; flex-wrap: wrap; gap: 14px 4px; margin: 14px 0 4px; min-height: 96px; align-items: flex-start; }
+.pick { display: grid; justify-items: center; gap: 4px; width: 66px; }
+.pick .ribbon { cursor: pointer; }
+.pick .ribbon[aria-pressed='true'] { height: 66px; }
+.pick .ribbon[aria-pressed='true']:hover { height: 70px; }
+.pick.fixed .ribbon, .pick.fixed .ribbon:hover { cursor: default; height: 66px; }
+/* Tucked away: rolled up to a stub, the colour faded. */
+.pick .ribbon[aria-pressed='false'] { height: 24px; padding-top: 4px; color: transparent; }
+.pick .ribbon[aria-pressed='false']:hover { height: 30px; }
+.pick .ribbon[aria-pressed='false']::after { display: none; }
+.pick .ribbon[aria-pressed='false']::before { clip-path: none; opacity: 0.4; border: 1.5px solid var(--ink); filter: none; }
+.pick .roll { width: 66px; height: 12px; margin-top: -9px; border: 1.8px solid var(--ink); border-radius: 999px; background: linear-gradient(var(--rib) 0 45%, var(--rib-dark) 45%); opacity: 0.75; pointer-events: none; }
+.pick .ribbon[aria-pressed='true'] + .roll { display: none; }
+.pick .note { font-size: 12.5px; font-style: italic; color: var(--ink-2); text-align: center; line-height: 1.2; min-height: 15px; }
+.comes-goes { margin: 4px 0 0; padding: 0; list-style: none; }
+.comes-goes li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; font-size: 16px; }
+.comes-goes .dot { flex: none; width: 13px; height: 13px; border: 1.5px solid var(--ink); background: var(--rib); transform: translateY(1px) rotate(45deg); }
+.comes-goes .muted { color: var(--ink-2); font-style: italic; }
+
+/* ── A task inbox (Settings, Your records) ─────────────────────────────────── */
+.inbox-set { margin-top: 18px; }
+.inbox-feeds { margin: 6px 0 0; padding: 0 0 0 20px; font-size: 15px; }
+.inbox-feeds li { margin: 2px 0; }

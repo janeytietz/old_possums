@@ -68,6 +68,13 @@ function glide(from, to, at, dur = 0.18, gain = 0.18) {
   o.stop(t + dur + 0.2);
 }
 
+// A small handbell, struck once: low, with a long soft ring, so it can pass
+// unnoticed if you're deep in something and still tell you time has moved.
+function bell(at = 0, gain = 0.13) {
+  pluck(67, at, { dur: 2.6, gain });
+  pluck(79, at + 0.004, { dur: 1.8, gain: gain * 0.35 });
+}
+
 const SOUNDS = {
   focus: () => { pluck(64, 0); pluck(69, 0.14); },
   break: () => { pluck(84, 0); pluck(79, 0.16); pluck(76, 0.32, { dur: 1.4 }); },
@@ -77,10 +84,18 @@ const SOUNDS = {
   join: () => { pluck(76, 0, { gain: 0.14 }); pluck(81, 0.12, { gain: 0.14 }); },
   leave: () => { pluck(81, 0, { gain: 0.1 }); pluck(76, 0.12, { gain: 0.1 }); },
   chat: () => pluck(88, 0, { dur: 0.35, gain: 0.08 }),
+  // deep focus: one strike every so often, two on the hour; three at your limit
+  bell: () => bell(),
+  hour: () => { bell(); bell(1.1); },
+  limit: () => { bell(0, 0.16); bell(0.9, 0.16); bell(1.8, 0.16); },
 };
 
+// In a meeting the app makes no sound at all.
+let hushed = false;
+export const hush = (on) => { hushed = !!on; };
+
 export function play(name) {
-  if (!state.sound.on || !SOUNDS[name]) return;
+  if (hushed || !state.sound.on || !SOUNDS[name]) return;
   try {
     SOUNDS[name]();
   } catch {

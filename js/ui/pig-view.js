@@ -1,12 +1,14 @@
 // The hungry pig on screen: at the edge of the desk on the timer screens, and in
 // the corner of the planner (drop a finished task on it to archive it now).
+// What you feed it while you focus goes on your Notes page when the session's
+// over (main.js, handOverPigThoughts); fed at any other time, it goes there now.
 //
 //   initPig({ working, hold })   working(): are you focusing?  hold(text): say it on your break
 
 import { state, on } from '../store.js';
-import { $, el } from '../util.js';
+import { $ } from '../util.js';
 import { taskById } from '../planner.js';
-import { feed, letGo, makeTask, eatTasks, ateTasks, PIG_SVG } from '../pig.js';
+import { feed, pourIntoNotes, eatTasks, ateTasks, PIG_SVG } from '../pig.js';
 import { toast } from './toast.js';
 
 export function initPig({ working, hold }) {
@@ -45,11 +47,16 @@ export function initPig({ working, hold }) {
     e.preventDefault();
     if (!feed(input.value)) return;
     input.value = '';
-    $('#pigSaid').textContent = working() ? 'Munched. You’ll get it back on your break.' : 'Munched. It’s keeping it for you.';
+    if (working()) {
+      $('#pigSaid').textContent = 'Munched. It goes on your Notes page when the session’s over.';
+    } else {
+      pourIntoNotes();
+      $('#pigSaid').textContent = 'Munched. It’s on your Notes page now.';
+    }
     input.focus();
   });
 
-  // ── What it kept, on your break ──
+  // ── How many it's keeping (just while you focus) ──
   function render() {
     const list = state.pig.thoughts;
     const badge = $('#pigBadge');
@@ -59,12 +66,6 @@ export function initPig({ working, hold }) {
     pig.setAttribute('aria-label', `The hungry pig${list.length ? `, keeping ${list.length} ${list.length === 1 ? 'thought' : 'thoughts'}` : ''}. Feed it a stray thought.`);
     pig.title = `Feed the pig a stray thought${eaten ? `. It has eaten ${eaten} finished ${eaten === 1 ? 'task' : 'tasks'}.` : '.'}`;
     plannerPig.title = `Drop a finished task here and the pig eats it (it goes to the archive)${eaten ? `. Eaten so far: ${eaten}.` : '.'}`;
-    $('#pigKept').hidden = !list.length;
-    $('#pigList').replaceChildren(...list.map((t) => el('li', {},
-      el('span', { class: 'thought' }, t.text),
-      el('span', { class: 'pig-acts' },
-        el('button', { class: 'link-btn', type: 'button', onclick: () => { makeTask(t.id); toast(`Added to your planner: ${t.text}`, { timeout: 2500 }); } }, 'Make it a task'),
-        el('button', { class: 'link-btn', type: 'button', onclick: () => letGo(t.id) }, 'Let it go')))));
   }
 
   // ── Eating finished tasks ──

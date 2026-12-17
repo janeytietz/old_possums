@@ -53,6 +53,32 @@ When you're away (playing dead):
 The same possum flopped on its back on top of the green desk beside the open book, all four pink feet in the air, tail curled over the edge, eyes shut and tongue out, playing dead. Funny and harmless, not gruesome. The stool stands empty. Same framing and size as the reference.
 ```
 
+## The menu bar possum (the little mark next to the time on a Mac)
+
+It shows at about 16 pixels tall, in one colour, so it has to be a simple outline,
+not a shrunk-down picture (tracing the full woodcut gives a scribble at that size).
+Don't paste the style block for these; use this one instead. Make all four in one
+go if your tool allows, so they match. They get traced with Illustrator's Image
+Trace into tools/art-src/menubar/ and become the Mac app's menu bar icons.
+
+```
+A tiny printer's mark of a possum's head in side profile, facing left, in the manner of a 15th-century woodcut: one bold, even black outline of the head with a long pointed snout, a round nose, one small rounded ear, a round dark eye and a short grinning mouth line. No hatching, no shading, no colour, no background, no frame. Very few lines, chunky enough to read at 16 pixels, like a stamp or a printer's device. Black on plain white, centred in a square with a generous margin.
+```
+
+Then the same possum head, unchanged, with one small extra each time (keep it on the right so the head stays where it is):
+
+```
+The same possum head mark with a feather quill tucked behind its ear, drawn with the same bold outline.
+```
+
+```
+The same possum head mark beside a small medieval earthenware cup with two curls of steam, drawn with the same bold outline.
+```
+
+```
+The same possum head mark with its eye shut (a short curved line) and a small blackletter "z" floating above, drawn with the same bold outline.
+```
+
 ## The hungry pig (stand-in drawn in code for now: js/pig.js)
 
 A nod to Porky the Litter Eater, drawn our own way. Same style block; same square framing, plain paper:

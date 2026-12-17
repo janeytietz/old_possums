@@ -7,16 +7,25 @@
 //   break – the fun opens up: level, a break idea, friends and chat
 // Anything that would interrupt you while working (reminders, paws, chat,
 // people joining) waits and shows up on your break.
+//
+// What kind of time it is (picked on the idle and break screens): classic,
+// deep focus (counts up, soft bells, rest sized to the work) or a meeting
+// (counts up, silent, Do Not Disturb if Quiet my Mac is on). Deep focus and
+// meetings keep their own clock, apart from a room's shared one.
 
 import { state, update, on, currentCategory, todayStats, liveStreak, xpForNext, BREAK_IDEAS, setReadOnly } from './store.js';
-import { Timer, PHASES } from './timer.js';
-import { play } from './sound.js';
-import { $, $$, el, fmtClock, daysBetween, dayKey, pick, icon, inscribe } from './util.js';
+import { Timer, PHASES, MODES } from './timer.js';
+import { play, hush } from './sound.js';
+import { $, $$, el, fmtClock, daysBetween, dayKey, pick, icon, inscribe, cleanText, clamp } from './util.js';
 import { initSettings } from './ui/settings.js';
 import { initPlanner } from './ui/planner-view.js';
 import { initSession } from './ui/session.js';
 import { initCards } from './ui/cards-view.js';
 import { initPig } from './ui/pig-view.js';
+import { pourIntoNotes } from './pig.js';
+import { initWindowDrag } from './window-drag.js';
+import { startInbox, bringIn } from './inbox.js';
+import { postNoteText, reportBrought } from './ui/post-view.js';
 import * as cards from './cards.js';
 import { toast } from './ui/toast.js';
 import { createScene, buddyPreview, buddyFace } from './scene/scene.js';
@@ -24,7 +33,7 @@ import { beastShort } from './coats.js';
 import { BuddyRoom, newRoomCode, parseRoomCode, inviteLink } from './room.js';
 import { initPip } from './pip.js';
 import { isMac, send as sendMac, onCommand, shareState } from './native.js';
-import { sessionTasks, currentSessionTask, nextSessionTask, setStatus, startSession, dueReminders, markReminded, archiveOld } from './planner.js';
+import { sessionTasks, currentSessionTask, nextSessionTask, setStatus, startSession, dueReminders, markReminded, archiveOld, taskById, addTask, addToSession } from './planner.js';
 
 const USER_REASONS = new Set(['start', 'pause', 'reset', 'skip', 'phase']);
 
@@ -71,6 +80,7 @@ let room = null;
 let hiddenSince = document.hidden ? Date.now() : 0;
 let lastStatus = null;
 let lastScreen = null;
+let postNoteShown = false;
 let breakIdea = pick(BREAK_IDEAS);
 
 const scene = createScene($('#scene'), { onBuddyClick: () => pet() });
@@ -92,20 +102,24 @@ const session = initSession({ onFinished: finishedTasks, onOpenTask: (id) => pla
 const cardsView = initCards();
 
 // ── Status ──────────────────────────────────────────────────────────────────
+const onBreak = () => timer.phase === 'short' || timer.phase === 'long';
+
 function screen() {
-  if (timer.phase !== 'focus') return 'break';
-  return timer.running ? 'work' : 'idle';
+  if (onBreak()) return 'break';
+  return timer.running ? 'work' : 'idle'; // a running meeting gets the calm work screen
 }
 
 function myStatus() {
-  if (timer.running) return timer.phase === 'focus' ? 'focus' : 'break';
+  if (timer.running) return timer.phase === 'meeting' ? 'meeting' : timer.phase === 'focus' ? 'focus' : 'break';
   if (document.hidden && hiddenSince && Date.now() - hiddenSince > 5 * 60e3) return 'away';
-  if (timer.phase !== 'focus') return 'break';
+  if (onBreak()) return 'break';
   if (timer.remaining < timer.total - 1000) return 'paused';
   return 'idle';
 }
 
 const currentTaskText = () => currentSessionTask()?.title || '';
+// The timesheet notes the project and the task you're on.
+timer.describe = () => ({ project: state.category, task: timer.phase === 'meeting' ? '' : currentTaskText() });
 
 /** Ticked off in the mini player: done, and it moves on to the next in this session. */
 function completeFromMini(id) {
@@ -131,6 +145,7 @@ function myPresence() {
     task: share ? currentTaskText() : '',
     sessions: todayStats().sessions,
     follow: state.room.follow,
+    countsUp: timer.countsUp, // deep focus or a meeting: no "minutes left" to show
   };
 }
 
@@ -153,12 +168,57 @@ function hold(text, { sound } = {}) {
   toast(text, { timeout: 4500 });
 }
 
+// What you fed the pig during the session goes on the Notes page once it's
+// over. On a break that's said in "While you focused"; otherwise in a toast.
+function handOverPigThoughts(s) {
+  const moved = pourIntoNotes().map((t) => t.text);
+  if (!moved.length) return;
+  const shown = moved.length > 3 ? `${moved.slice(0, 3).join('; ')} and ${moved.length - 3} more` : moved.join('; ');
+  const line = `The pig put ${moved.length === 1 ? 'this' : `these ${moved.length}`} on your Notes page: ${shown}`;
+  if (s === 'break') update('held', (st) => { st.held.push({ text: line, at: Date.now() }); st.held = st.held.slice(-30); });
+  else toast(line, { timeout: 6000 });
+}
+
 function renderHeld() {
   const box = $('#heldBox');
   box.replaceChildren(state.held.length
     ? el('ul', {}, ...state.held.map((h) => el('li', {}, h.text)))
     : el('p', { class: 'none' }, 'Nothing waited for you. A quiet session.'));
 }
+
+// ── Letters in the post ─────────────────────────────────────────────────────
+// Said once a day at most, and only when you're choosing what to do next:
+// before you start, or when a break has ended. Never during focus, never as a
+// break begins (a break is for getting away from work).
+function renderPostNote(s) {
+  const text = s === 'idle' && state.inbox.noted !== dayKey() ? postNoteText() : '';
+  postNoteShown = !!text;
+  $('#postNote').hidden = !text;
+  $('#postNoteText').textContent = text;
+}
+const openPost = () => planner.open('post');
+$('#openPost').addEventListener('click', openPost);
+on('inbox', () => renderPostNote(screen()));
+
+// A feed file dropped anywhere on the page comes in as letters. (Without this,
+// the browser would open the file in place of Old Possum.)
+const carriesFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', (e) => { if (carriesFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', async (e) => {
+  if (!carriesFiles(e)) return;
+  e.preventDefault();
+  const files = [...e.dataTransfer.files].filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+  if (!files.length) return toast('Old Possum takes task inbox files here: they end in _possum_inbox.json.');
+  const results = [];
+  for (const file of files) {
+    try {
+      results.push(bringIn(await file.text(), { name: file.name, source: 'file' }));
+    } catch (err) {
+      results.push({ error: err.message, name: file.name });
+    }
+  }
+  reportBrought(results, openPost);
+});
 
 // ── Fitting the page ────────────────────────────────────────────────────────
 // The header can wrap and the timer block changes height with the screen, so
@@ -181,13 +241,10 @@ function renderScreen() {
   document.body.dataset.phase = timer.phase;
   document.body.dataset.backdrop = state.scene.backdrop;
   scene.update({ beast: state.profile.beast, coat: state.profile.coat, status: myStatus() });
-  const task = currentTaskText();
-  const caption = {
-    work: task ? `${task}. Your ${buddy()} is writing too.` : `Focus time. Your ${buddy()} is writing too.`,
-    break: timer.running ? `Break. Your ${buddy()} has put its quill down.` : 'Break time. Start it when you’re ready.',
-    idle: timer.remaining < timer.total - 1000 ? `Paused. Your ${buddy()} is waiting for you.` : 'Ready when you are.',
-  }[s];
-  inscribe($('#caption'), caption);
+  inscribe($('#caption'), captionFor(s));
+  hush(timer.phase === 'meeting' && timer.running);
+  syncQuiet();
+  renderModes();
 
   if (s !== lastScreen) {
     const prev = lastScreen;
@@ -196,7 +253,10 @@ function renderScreen() {
     if (s === 'work') {
       scene.hush();
       update('held', (st) => { st.held = []; });
+      // You saw the note about letters and started anyway: that's it for today.
+      if (postNoteShown) update('inbox', (st) => { st.inbox.noted = dayKey(); });
     }
+    if (prev === 'work') handOverPigThoughts(s);
     if (prev === 'work' && state.held.length) {
       play('chat');
       toast(state.held.length === 1 ? 'One thing waited for your break.' : `${state.held.length} things waited for your break.`, { timeout: 4000 });
@@ -212,43 +272,111 @@ function renderScreen() {
   }
   $('#breakIdea').textContent = breakIdea;
   renderHeld();
+  renderPostNote(s);
   pip.update();
   tellMac();
 }
 
 function renderTimer() {
-  const ms = timer.remaining;
-  const clock = fmtClock(ms);
+  const clock = fmtClock(timer.countsUp ? timer.elapsed : timer.remaining);
   $('#time').textContent = clock;
-  $('#phaseLabel').textContent = PHASES[timer.phase];
-  $('#plannerClock').replaceChildren(PHASES[timer.phase], el('b', {}, clock));
-  const fresh = !timer.running && ms >= timer.total - 500;
-  $('#startBtn').textContent = timer.running ? 'Pause' : fresh ? (timer.phase === 'focus' ? 'Start focus' : 'Start break') : 'Resume';
+  $('#phaseLabel').textContent = timer.label;
+  $('#plannerClock').replaceChildren(timer.label, el('b', {}, clock));
+  $('#startBtn').textContent = timer.toggleLabel;
+  // Skip, or for deep focus and meetings, "Rest now" / "End meeting" once started.
+  const skip = $('#skipBtn');
+  skip.textContent = timer.skipLabel;
+  skip.title = timer.countsUp ? (timer.phase === 'meeting' ? 'End the meeting' : 'Stop and rest, sized to what you worked') : 'Skip to the next phase';
+  skip.setAttribute('aria-label', skip.title);
+  skip.hidden = timer.countsUp && timer.fresh;
   const every = timer.durations().longEvery || 4;
   const filled = timer.phase === 'long' ? every : timer.cycle % every;
   const cycle = $('#cycle');
   if (cycle.childElementCount !== every) cycle.replaceChildren(...Array.from({ length: every }, () => el('span')));
   [...cycle.children].forEach((d, i) => d.classList.toggle('on', i < filled));
   cycle.setAttribute('aria-label', `${filled} of ${every} focus sessions before a long break`);
-  document.title = timer.running ? `${clock} ${PHASES[timer.phase]} | Old Possum` : 'Old Possum’s Book of Productivity';
+  cycle.hidden = timer.deep || timer.phase === 'meeting'; // long breaks are a classic thing
+  document.title = timer.running ? `${clock} ${timer.label} | Old Possum` : 'Old Possum’s Book of Productivity';
   tellMac();
+}
+
+function captionFor(s) {
+  const task = currentTaskText();
+  const fresh = timer.fresh;
+  const { bell, limit } = state.deep;
+  if (timer.phase === 'meeting') {
+    if (s === 'work') return `In a meeting. Your ${buddy()} is keeping quiet.`;
+    return fresh ? `Ready for your meeting. Your ${buddy()} will keep quiet.` : 'Meeting paused.';
+  }
+  if (s === 'work' && timer.deep) {
+    if (timer.limitRung) return `Past ${limit} minutes. Rest at the next stopping point.`;
+    return task ? `${task}. A soft bell every ${bell} minutes.` : `Deep focus. A soft bell every ${bell} minutes.`;
+  }
+  if (s === 'work') return task ? `${task}. Your ${buddy()} is writing too.` : `Focus time. Your ${buddy()} is writing too.`;
+  if (s === 'break') {
+    const mins = Math.round(timer.total / 60e3);
+    if (!timer.running && timer.restFrom === 'deep' && fresh) return `Rest for ${mins} minutes: one for every five you worked.`;
+    if (!timer.running && timer.restFrom === 'meeting' && fresh) return `A long meeting. Take ${mins} before the next thing.`;
+    return timer.running ? `Break. Your ${buddy()} has put its quill down.` : 'Break time. Start it when you’re ready.';
+  }
+  if (!fresh) return `Paused. Your ${buddy()} is waiting for you.`;
+  if (timer.deep) return `No set end. A soft bell every ${bell} minutes, and a reminder to rest at ${limit}.`;
+  return 'Ready when you are.';
+}
+
+// ── What kind of time it is ─────────────────────────────────────────────────
+// Classic and deep focus are how you work until you change them; a meeting is
+// one-off, and afterwards you're back to how you were working.
+const MODE_CHOICES = [['classic', 'Classic'], ['deep', 'Deep focus'], ['meeting', 'Meeting']];
+function renderModes() {
+  const box = $('#modes');
+  const chosen = timer.phase === 'meeting' ? 'meeting' : state.mode;
+  if (!box.childElementCount) {
+    box.append(...MODE_CHOICES.map(([id, name]) => el('button', {
+      class: 'mode', type: 'button', role: 'radio', dataset: { mode: id }, onclick: () => chooseMode(id),
+    }, name)));
+  }
+  for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.mode === chosen));
+}
+
+function chooseMode(id) {
+  if (id === 'meeting') {
+    if (timer.phase === 'meeting') return;
+    timer.release();
+    timer.setPhase('meeting');
+    return;
+  }
+  if (!MODES[id]) return;
+  const switched = state.mode !== id;
+  update('mode', (s) => { s.mode = id; });
+  if (id === 'deep') timer.release();
+  // On a break, the next focus is the new kind; otherwise start afresh in it.
+  if (timer.phase === 'meeting' || (switched && !onBreak())) timer.setPhase('focus');
+  else renderScreen();
+  rejoinRoomClock();
 }
 
 // Inside the Mac app: the menu-bar countdown and the floating scene window.
 function tellMac() {
   if (!isMac) return;
-  const fresh = !timer.running && timer.remaining >= timer.total - 500;
   shareState({
     phase: timer.phase,
-    phaseLabel: PHASES[timer.phase],
+    phaseLabel: timer.label,
     running: timer.running,
-    fresh,
+    fresh: timer.fresh,
     remaining: Math.round(timer.remaining),
     endsAt: timer.running ? Date.now() + timer.remaining : 0,
-    toggleLabel: timer.running ? 'Pause' : fresh ? (timer.phase === 'focus' ? 'Start focus' : 'Start break') : 'Resume',
+    // deep focus and meetings count up from total - remaining
+    countsUp: timer.countsUp,
+    total: timer.total,
+    toggleLabel: timer.toggleLabel,
+    skipLabel: timer.skipLabel,
     task: currentTaskText(),
     taskId: currentSessionTask()?.id || '',
     next: nextSessionTask()?.title || '',
+    // for the menu bar's menu: this session's tasks, and the timer lengths (minutes)
+    session: sessionTasks().slice(0, 10).map((t) => ({ id: t.id, title: t.title, done: t.status === 'done' })),
+    durations: { focus: state.timer.focus, short: state.timer.short, long: state.timer.long },
     beast: state.profile.beast,
     coat: state.profile.coat,
     status: myStatus(),
@@ -256,9 +384,44 @@ function tellMac() {
     buddies: room?.peers.size || 0,
   });
 }
+// Quiet my Mac: Do Not Disturb (through the person's own shortcuts) while a
+// meeting runs, and, unless they chose meetings only, while they focus.
+let quietNow = null;
+function syncQuiet() {
+  if (!isMac) return;
+  const q = state.quiet;
+  const want = !!(q.on && timer.running && (timer.phase === 'meeting' || (!q.meetingsOnly && timer.phase === 'focus')));
+  if (want === quietNow) return;
+  quietNow = want;
+  sendMac({ type: 'quiet', on: want, onName: q.onName, offName: q.offName });
+}
+on('quiet', () => { quietNow = null; syncQuiet(); });
+
 onCommand('toggle', () => timer.toggle());
 onCommand('skip', () => timer.skip());
 onCommand('completeTask', (id) => completeFromMini(id));
+// From the menu bar's menu (Mac app): add a task to this session, tick one off or
+// back on, and change how long focus and breaks are.
+onCommand('addTask', (title) => {
+  const clean = cleanText(title, 120);
+  if (!clean) return;
+  const t = addTask({ title: clean, status: screen() === 'work' ? 'doing' : 'todo' });
+  addToSession(t.id);
+});
+onCommand('toggleTask', (id) => {
+  const t = taskById(id);
+  if (!t || !state.session.taskIds.includes(id)) return;
+  const titles = setStatus(id, t.status === 'done' ? 'doing' : 'done');
+  if (titles.length) finishedTasks(titles);
+});
+const LIMITS = { focus: [1, 240], short: [1, 60], long: [1, 120] };
+onCommand('setDuration', (arg) => {
+  const range = LIMITS[arg?.which];
+  if (!range) return;
+  update('timer', (s) => { s.timer[arg.which] = clamp(Math.round(+arg.minutes || 0), ...range); });
+  timer.refreshDurations();
+});
+on('timer', tellMac); // lengths changed: the menu shows the new ones
 
 // Level, streak, and how far to the next level.
 function roman(n) {
@@ -312,23 +475,43 @@ timer.addEventListener('change', (e) => {
   renderTimer();
   renderScreen();
   pip.update();
-  if (room && state.room.follow && USER_REASONS.has(reason)) room.shareTimer(timer.snapshot(), timer.durations());
+  if (room && sharesClock() && USER_REASONS.has(reason)) room.shareTimer(timer.snapshot(), timer.durations());
   sharePresence();
 });
 
 timer.addEventListener('complete', (e) => {
-  const { phase, next } = e.detail;
+  const { phase, next, cards: counts } = e.detail;
+  if (phase === 'meeting') {
+    // No bell: you ended it yourself. A long one is followed by a break, offered.
+    if (next === 'short') toast(`That was a long meeting. Take ${Math.round(timer.total / 60e3)} minutes before the next thing?`, { action: 'Start break', onAction: () => timer.start(), timeout: 10000 });
+    rejoinRoomClock();
+    return;
+  }
   if (phase === 'focus') {
     play(next === 'long' ? 'long' : 'break');
     notify(next === 'long' ? 'Long break time' : 'Break time', breakIdea);
     // Every fourth finished session earns a card; that break opens with it.
+    // A long deep focus counts as more than one.
     cards.endFocus();
-    if (cards.sessionDone()) setTimeout(() => cardsView.offer(), 900);
+    let won = false;
+    for (let i = 0; i < counts; i++) won = cards.sessionDone() || won;
+    if (won) setTimeout(() => cardsView.offer(), 900);
   } else {
     play('focus');
     toast('Break’s over. Ready when you are.');
     notify('Back to focus', `Your ${buddy()} is picking up its quill.`);
   }
+});
+
+// Deep focus: a soft bell now and then (two on the hour), so time never slips
+// by unseen; at your limit, three strikes and a reminder to rest.
+timer.addEventListener('bell', (e) => play(e.detail.minutes % 60 === 0 ? 'hour' : 'bell'));
+timer.addEventListener('limit', (e) => {
+  const mins = e.detail.minutes;
+  play('limit');
+  toast(`That’s ${mins} minutes of deep focus. Rest at the next stopping point.`, { action: 'Rest now', onAction: () => timer.finish(), timeout: 15000 });
+  notify(`${mins} minutes of deep focus`, 'Time to rest when you reach a stopping point.');
+  renderScreen();
 });
 
 function notify(title, body) {
@@ -360,13 +543,13 @@ function renderCategories() {
   sel.replaceChildren(...state.categories.map((c) => el('option', { value: c.id, selected: c.id === state.category }, c.name)));
 }
 $('#category').addEventListener('change', (e) => {
-  timer.account();
-  timer.flush();
+  timer.settle(); // time so far goes to the old project, in stats and the timesheet
   update('category', (s) => { s.category = e.target.value; });
+  timer.changed('category');
 });
 on('category', () => { renderCategories(); renderScreen(); sharePresence(); });
 on('categories', () => { renderCategories(); renderScreen(); sharePresence(); });
-on('tasks', () => { renderScreen(); sharePresence(); });
+on('tasks', () => { renderScreen(); sharePresence(); if (timer.running) timer.noteTask(currentTaskText()); });
 on('held', renderHeld);
 
 // ── Planner ─────────────────────────────────────────────────────────────────
@@ -424,7 +607,16 @@ on('scene', () => { applyAmbience(); renderScreen(); });
 const roomDialog = $('#roomDialog');
 let unread = 0;
 const pawTimes = new Map();
-const STATUS_LINE = { focus: 'focusing', break: 'on a break', paused: 'paused', idle: 'hanging out', away: 'away' };
+const STATUS_LINE = { focus: 'focusing', break: 'on a break', paused: 'paused', idle: 'hanging out', away: 'away', meeting: 'in a meeting' };
+
+/** Share and follow the room's clock: classic only. Deep focus and meetings keep their own. */
+const sharesClock = () => state.room.follow && state.mode === 'classic' && timer.phase !== 'meeting';
+
+/** Back from a meeting or deep focus: pick up the room's clock again, if following it. */
+function rejoinRoomClock() {
+  if (room?.timerState && sharesClock()) timer.apply(room.liveTimer(), room.timerState.durations);
+  renderSync();
+}
 
 function openRoomDialog(prefill = '') {
   $('#roomName').value = state.profile.name;
@@ -463,7 +655,7 @@ $('#copyInvite').addEventListener('click', async () => {
 $('#shareTask').addEventListener('change', (e) => { update('room', (s) => { s.room.shareTask = e.target.checked; }); sharePresence(); });
 $('#followToggle').addEventListener('change', (e) => {
   update('room', (s) => { s.room.follow = e.target.checked; });
-  if (e.target.checked && room?.timerState) timer.apply(room.liveTimer(), room.timerState.durations);
+  if (e.target.checked && room?.timerState && sharesClock()) timer.apply(room.liveTimer(), room.timerState.durations);
   else if (!e.target.checked) {
     timer.release();
     timer.refreshDurations();
@@ -477,7 +669,7 @@ async function joinRoom(code, created = false) {
   if (room) leaveRoom(true);
   const r = new BuddyRoom(code, myPresence);
   room = r;
-  r.getLiveTimer = () => (state.room.follow ? timer.snapshot() : null);
+  r.getLiveTimer = () => (sharesClock() ? timer.snapshot() : null);
   const listen = (type, fn) => r.addEventListener(type, (e) => { if (room === r) fn(e); });
 
   listen('status', renderRoomStatus);
@@ -485,7 +677,7 @@ async function joinRoom(code, created = false) {
   listen('join', (e) => hold(`${e.detail.name} joined the room.`, { sound: 'join' }));
   listen('leave', (e) => hold(`${e.detail.name} left.`));
   listen('timer', (e) => {
-    if (!state.room.follow) return renderSync();
+    if (!sharesClock()) return renderSync();
     const t = e.detail;
     const wasRunning = timer.running;
     timer.apply(t, t.durations);
@@ -528,7 +720,7 @@ async function joinRoom(code, created = false) {
   if (room !== r) return;
   if (created) {
     toast('Room ready. Copy the invite link and send it to a friend.');
-    if (state.room.follow && (timer.running || timer.remaining < timer.total)) r.shareTimer(timer.snapshot(), timer.durations());
+    if (sharesClock() && (timer.running || timer.remaining < timer.total)) r.shareTimer(timer.snapshot(), timer.durations());
   } else if (roomDialog.open) roomDialog.close();
 }
 
@@ -578,9 +770,12 @@ function renderSync() {
   $('#followToggle').checked = state.room.follow;
   const t = room?.timerState;
   const d = t?.durations;
-  $('#syncNote').textContent = !room ? '' : state.room.follow
-    ? t ? `Everyone focuses and breaks together (${d.focus} and ${d.short} min).` : 'Start the timer and buddies who join will follow it.'
-    : 'You’re on your own timer.';
+  $('#syncNote').textContent = !room ? ''
+    : timer.phase === 'meeting' ? 'In a meeting your clock steps out of the room’s, and rejoins after.'
+    : state.mode === 'deep' ? 'Deep focus keeps its own clock. The room sees you’re focusing.'
+    : state.room.follow
+      ? t ? `Everyone focuses and breaks together (${d.focus} and ${d.short} min).` : 'Start the timer and buddies who join will follow it.'
+      : 'You’re on your own timer.';
 }
 
 // Friends, on the left: quiet faces while you work; paws and chat on breaks.
@@ -591,9 +786,10 @@ function renderFriends() {
   if (!room) return void box.replaceChildren();
   if (!peers.length) return void box.replaceChildren(el('p', { class: 'hint' }, 'No one else yet. Share the invite link from Buddy room.'));
   box.replaceChildren(...peers.map(([id, p]) => {
-    const focusing = p.status === 'focus';
+    const focusing = p.status === 'focus' || p.status === 'meeting'; // paws wait for either
     const mins = Math.ceil((p.remaining || 0) / 60e3);
-    const bits = [focusing && mins ? `focusing, ${mins} min left` : STATUS_LINE[p.status]];
+    // Deep focus and meetings have no set end: just say what they're doing.
+    const bits = [p.status === 'focus' && mins && mins <= 240 && !p.countsUp ? `focusing, ${mins} min left` : STATUS_LINE[p.status]];
     if (p.category && focusing) bits.push(p.category);
     if (p.task) bits.push(p.task);
     return el('div', { class: `person${p.status === 'away' ? ' away' : ''}` },
@@ -642,10 +838,13 @@ $('#chatForm').addEventListener('submit', (e) => {
 });
 
 // ── Settings ────────────────────────────────────────────────────────────────
-initSettings({ timer, buddyPreview });
+initSettings({ timer, buddyPreview, openPost });
 
 // ── The hungry pig ──────────────────────────────────────────────────────────
 initPig({ working, hold });
+initWindowDrag();
+// Thoughts left with the pig from before (or from a session that ended while closed).
+if (!working()) handOverPigThoughts(screen());
 
 // ── Keyboard ────────────────────────────────────────────────────────────────
 document.addEventListener('keydown', (e) => {
@@ -708,6 +907,7 @@ renderScreen();
 renderProgress();
 lastStatus = myStatus();
 setTimeout(checkReminders, 1500);
+startInbox({ onPicked: (results) => reportBrought(results.length ? results : [{ error: `No task inbox files in “${state.inbox.folder}” yet. They end in _possum_inbox.json.` }], openPost) });
 
 if (state._migrated) toast('Brought over your tasks, notes and stats from the old version.', { timeout: 7000 });
 if (finishedAway) toast(`Your ${PHASES[finishedAway].toLowerCase()} finished while you were away.`, { timeout: 7000 });

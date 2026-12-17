@@ -13,7 +13,14 @@ import WebKit
 ///   { type: "widgetReady" }           the scene window's page is ready for the state
 ///   { type: "sortNotes", id, notes, projects, today }   sort notes on this Mac (Apple Intelligence);
 ///                                     answered with window.possumNative.sorted(id, ok, jsonOrMessage)
-/// Mac -> web app: window.possumNative.command("toggle" | "skip" | "completeTask", id)
+///   { type: "quiet", on, onName, offName }   Quiet my Mac: run the person's Do Not Disturb shortcuts (Quiet.swift)
+///   { type: "listShortcuts" }         answered with window.possumNative.shortcuts([names])
+///   { type: "grabArea", on }           the pointer is over somewhere that moves the window (MainWebView)
+///   { type: "inboxHello" | "inboxRead" }   read the task inbox folder (Inbox.swift); answered with
+///                                     window.possumNative.inbox(files, folderName, picked)
+///   { type: "inboxPickFolder" }       choose the task inbox folder to watch
+///   { type: "inboxForget" }           stop watching it
+/// Mac -> web app: window.possumNative.command("toggle" | "skip" | "completeTask" | "toggleTask" | "addTask" | "setDuration", arg)
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
@@ -21,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var statusBar: StatusBar!
     private var widget: WidgetPanel!
     private let notifier = Notifier()
+    private let quiet = Quiet()
+    private var inbox: InboxWatcher!
     private var state = TimerState()
     /// `OldPossum --selftest`: report what the bridge sees, drive the timer from
     /// the Mac side, open the scene window, then quit. Used to check a build.
@@ -30,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         buildMenu()
         notifier.setUp { [weak self] in self?.showMain() }
 
-        webView = makeWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
+        webView = makeWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), main: true)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
@@ -51,16 +60,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             onToggleWidget: { [weak self] in self?.widget.toggle() },
             onToggle: { [weak self] in self?.command("toggle") },
             onSkip: { [weak self] in self?.command("skip") },
-            isWidgetOpen: { [weak self] in self?.widget.isOpen ?? false }
+            isWidgetOpen: { [weak self] in self?.widget.isOpen ?? false },
+            onAddTask: { [weak self] title in self?.command("addTask", arg: title) },
+            onToggleTask: { [weak self] id in self?.command("toggleTask", id: id) },
+            onSetMinutes: { [weak self] which, minutes in self?.command("setDuration", arg: ["which": which, "minutes": minutes]) }
         )
         widget = WidgetPanel(makeWebView: { [weak self] frame in self!.makeWebView(frame: frame, draggable: true) })
+        // Feeds go to the page as data (arguments), never pasted into script.
+        inbox = InboxWatcher { [weak self] files, folder, picked in
+            if self?.selfTest == true { print("inbox: \(files.count) feed(s) from \"\(folder)\"") }
+            self?.webView.callAsyncJavaScript("window.possumNative && window.possumNative.inbox && window.possumNative.inbox(files, folder, picked)",
+                                              arguments: ["files": files, "folder": folder, "picked": picked], in: nil, in: .page, completionHandler: nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     /// One web view setup for both windows: our files, the bridge, and a flag
     /// (window.possumMac) so the web app knows it's inside the Mac app.
     /// The scene window's is `draggable`: press anywhere but a button to move it.
-    private func makeWebView(frame: NSRect, draggable: Bool = false) -> WKWebView {
+    private func makeWebView(frame: NSRect, draggable: Bool = false, main: Bool = false) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(files, forURLScheme: AppFiles.scheme)
         config.websiteDataStore = .default()
@@ -70,7 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let aiJSON = (try? JSONSerialization.data(withJSONObject: ["available": ai.available, "reason": ai.reason])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         content.addUserScript(WKUserScript(source: "window.possumMac = { version: 1, onDeviceAI: \(aiJSON) };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
-        let view = draggable ? DraggableWebView(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
+        let view = draggable ? DraggableWebView(frame: frame, configuration: config)
+            : main ? MainWebView(frame: frame, configuration: config) : WKWebView(frame: frame, configuration: config)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.isInspectable = true
@@ -92,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             notifier.post(title: body["title"] as? String ?? "Old Possum", body: body["body"] as? String ?? "")
         case "askNotify":
             notifier.ask()
+        case "grabArea":
+            (webView as? MainWebView)?.overGrabArea = body["on"] as? Bool ?? false
         case "widgetReady":
             widget.push(state)
         case "widgetHotspots":
@@ -99,6 +120,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if selfTest { print("scene window buttons (the rest drags): \(body["rects"] ?? [])") }
         case "sortNotes":
             sortNotes(body)
+        case "quiet":
+            quiet.set(body["on"] as? Bool ?? false, onName: body["onName"] as? String ?? "", offName: body["offName"] as? String ?? "")
+            if selfTest { print("quiet: \(quiet.isOn)") }
+        case "listShortcuts":
+            Quiet.list { [weak self] names in
+                self?.webView.callAsyncJavaScript("window.possumNative && window.possumNative.shortcuts(names)",
+                                                  arguments: ["names": names], in: nil, in: .page, completionHandler: nil)
+            }
+        case "inboxHello", "inboxRead":
+            inbox.read()
+        case "inboxPickFolder":
+            inbox.choose(for: window)
+        case "inboxForget":
+            inbox.forget()
         case "widget":
             widget.toggle()
             if widget.isOpen { widget.push(state) }
@@ -138,16 +173,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     /// Ask the web app to toggle or skip (it owns the timer).
-    /// Ask the main window to do something. `completeTask` ticks off the task the
-    /// scene window shows; its id must look like one of ours (letters and digits).
-    private func command(_ name: String, id: String? = nil) {
-        guard ["toggle", "skip", "completeTask"].contains(name) else { return }
-        var arg = ""
-        if name == "completeTask" {
+    /// Ask the main window to do something. Ids (for ticking tasks) must look
+    /// like ours: letters and digits. Everything is handed to the page as data
+    /// (callAsyncJavaScript arguments), never pasted into code, so a task's name
+    /// can't break out into script.
+    private func command(_ name: String, id: String? = nil, arg: Any? = nil) {
+        guard ["toggle", "skip", "completeTask", "toggleTask", "addTask", "setDuration"].contains(name) else { return }
+        var value: Any = arg ?? ""
+        if name == "completeTask" || name == "toggleTask" {
             guard let id, (1...24).contains(id.count), id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return }
-            arg = ", '\(id)'"
+            value = id
         }
-        webView.evaluateJavaScript("window.possumNative && window.possumNative.command('\(name)'\(arg))")
+        webView.callAsyncJavaScript("window.possumNative && window.possumNative.command(name, arg)",
+                                    arguments: ["name": name, "arg": value], in: nil, in: .page, completionHandler: nil)
     }
 
     private func showMain() {
@@ -195,7 +233,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         webView.evaluateJavaScript("[document.title, !!window.possumMac, document.querySelector('.brand')?.textContent, document.querySelector('#time')?.textContent].join(' | ')") { result, error in
             print("page: \(result ?? error?.localizedDescription ?? "")")
         }
-        after(2) { print("menu bar before: \"\(self.statusBar.title)\""); self.command("toggle") }
+        after(1.5) { print("menu: " + self.statusBar.outline.joined(separator: " | ")) }
+        after(2) { print("menu bar before: \"\(self.statusBar.title)\" possum=\(self.statusBar.face)"); self.command("toggle") }
         after(5) {
             print("menu bar while focusing: \"\(self.statusBar.title)\"")
             self.widget.toggle()
@@ -206,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             self.command("toggle")
         }
         after(10) {
-            print("menu bar after pause: \"\(self.statusBar.title)\"")
+            print("menu bar after pause: \"\(self.statusBar.title)\" possum=\(self.statusBar.face)")
             // Leave the timer as it was found: back to a fresh 25:00, scene window closed.
             self.webView.evaluateJavaScript("document.querySelector('#resetBtn').click()")
             if self.widget.isOpen { self.widget.toggle() }
@@ -229,6 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Don't leave Do Not Disturb on behind us.
+    func applicationWillTerminate(_ notification: Notification) {
+        quiet.restore()
+    }
 
     /// App menu, Edit (so copy and paste work in the page) and Window.
     private func buildMenu() {

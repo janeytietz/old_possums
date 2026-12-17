@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Planner pages</title>
+<!-- A sketch, not the app: choosing which planner pages (ribbons) you keep.
+     Plate I is the new "Your planner" part of Settings, plate II the planner
+     with the pages tucked away. Click the ribbons in plate I to try it. -->
+<link href="https://fonts.googleapis.com/css2?family=Texturina:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fondamento&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/app.css" />
+<style>
+  body { overflow: auto; padding: 28px 32px 60px; background: var(--page); }
+  .sketch-head { max-width: 72ch; margin: 0 0 18px; }
+  .sketch-head h1 { margin: 0 0 6px; font-size: 26px; }
+  .sketch-head p, .caption { margin: 0 0 8px; font-size: 15px; font-style: italic; color: var(--ink-2); max-width: 72ch; }
+  .plate-title { margin: 26px 0 8px; font-size: 18px; color: var(--red); }
+  .plate { position: relative; transform: translateZ(0); overflow: hidden; border: 2px solid var(--ink); border-radius: 6px; background: var(--page); max-width: 1000px; }
+  .plate-1 { height: 480px; }
+  .plate-2 { height: 230px; }
+  .plate dialog.sheet { position: absolute; top: 28px; left: 0; right: 0; margin: 0 auto; max-height: none; }
+
+  /* The chooser: each page's bookmark, kept or tucked away. */
+  .chooser { display: flex; flex-wrap: wrap; gap: 14px 6px; margin: 16px 0 4px; min-height: 96px; align-items: flex-start; }
+  .pick { display: grid; justify-items: center; gap: 4px; width: 70px; }
+  .pick .ribbon { cursor: pointer; }
+  .pick .ribbon[aria-pressed='true'] { height: 66px; }
+  .pick .note { font-size: 12.5px; font-style: italic; color: var(--ink-2); text-align: center; line-height: 1.2; min-height: 15px; }
+  /* Tucked away: rolled up to a stub, the colour faded. */
+  .pick .ribbon[aria-pressed='false'] { height: 24px; padding-top: 4px; color: transparent; }
+  .pick .ribbon[aria-pressed='false']::before, .pick .ribbon[aria-pressed='false']::after { clip-path: none; }
+  .pick .ribbon[aria-pressed='false']::after { display: none; }
+  .pick .ribbon[aria-pressed='false']::before { opacity: 0.4; border: 1.5px solid var(--ink); filter: none; }
+  .pick .roll { width: 70px; height: 12px; margin-top: -9px; border: 1.8px solid var(--ink); border-radius: 999px; background: linear-gradient(var(--rib) 0 45%, var(--rib-dark) 45%); opacity: 0.75; }
+  .pick .ribbon[aria-pressed='true'] + .roll { display: none; }
+  .pick.fixed .ribbon { cursor: default; }
+  .comes-goes { margin: 0; padding: 0; list-style: none; }
+  .comes-goes li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; font-size: 16px; }
+  .comes-goes .dot { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink); background: var(--rib); transform: translateY(2px) rotate(45deg); }
+  .muted { color: var(--ink-2); font-style: italic; }
+
+  /* Plate II: just the top of the planner sheet. */
+  .plate-2 .planner-sheet { top: 40px; }
+</style>
+</head>
+<body data-backdrop="parchment">
+<svg class="ink-defs" aria-hidden="true" focusable="false" width="0" height="0">
+  <filter id="ink" x="-6%" y="-10%" width="112%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="inkbig" x="-1%" y="-1%" width="102%" height="102%"><feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="hand" x="-2%" y="-12%" width="104%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="1" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" xChannelSelector="R" yChannelSelector="G"/></filter>
+</svg>
+
+<header class="sketch-head">
+  <h1>Choosing your planner pages: a sketch</h1>
+  <p>Each page of the planner has its own ribbon bookmark. In Settings, you keep the ones you use and tuck the rest away. Click the ribbons in plate I to try it; plate II follows along.</p>
+</header>
+
+<h2 class="plate-title">I. “Your planner”, in Settings</h2>
+<p class="caption">Kept ribbons hang full length; tucked-away ones roll up into a stub, still there to bring back. Today can't be tucked away. Post and Hours aren't chosen here: they come and go with what they're for.</p>
+<div class="plate plate-1">
+  <dialog open class="sheet sheet-wide" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <h2 id="settingsTitle" class="title-rubric"><span class="initial">S</span>ettings</h2>
+      <button class="ribbon-close" type="button">Close</button>
+    </div>
+    <div class="sheet-body settings">
+      <section>
+        <h3 class="rubric"><span class="initial">Y</span>our planner</h3>
+        <p class="line" style="margin-top:4px">Keep these bookmarks in my planner. Click one to tuck it away, or to bring it back.</p>
+        <div id="chooser" class="chooser" role="group" aria-label="Planner pages"></div>
+        <p class="aside">A tucked-away page keeps everything on it. Bring its ribbon back and it's as you left it.</p>
+        <p class="line" style="margin-top:14px">Some pages come and go by themselves:</p>
+        <ul class="comes-goes">
+          <li><span class="dot" style="--rib:#9b3a26"></span><span><b>Post</b>, while a task inbox is connected.</span> <span class="muted">None connected yet.</span></li>
+          <li><span class="dot" style="--rib:#5b3f7a"></span><span><b>Hours</b>, while you keep a timesheet.</span> <span class="muted">You do.</span></li>
+        </ul>
+      </section>
+    </div>
+  </dialog>
+</div>
+
+<h2 class="plate-title">II. The planner, with those pages</h2>
+<p class="caption">Fewer ribbons, so the one you want is quicker to find. People who use the app today keep all their ribbons until they choose; new people start with Today, Week, Month, Projects, Notes and Archive.</p>
+<div class="plate plate-2">
+  <div class="planner">
+    <section class="planner-sheet" aria-label="Planner">
+      <div id="ribbons" class="ribbons" role="tablist" aria-label="Planner pages"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+  const PAGES = [
+    { id: 'today', name: 'Today', rib: '#a8432e', dark: '#5e1f14', on: true, fixed: true },
+    { id: 'week', name: 'Week', rib: '#2f4f8f', dark: '#16264a', on: true },
+    { id: 'columns', name: 'Columns', rib: '#2f6b6b', dark: '#163636', on: false },
+    { id: 'board', name: 'Board', rib: '#4f7a4a', dark: '#24401f', on: false },
+    { id: 'month', name: 'Month', rib: '#6e2b3d', dark: '#3a1420', on: true },
+    { id: 'projects', name: 'Projects', rib: '#5d6b2f', dark: '#2f3814', on: true },
+    { id: 'archive', name: 'Archive', rib: '#5a4636', dark: '#2e2219', on: true },
+    { id: 'tally', name: 'Tally', rib: '#8a5a14', dark: '#4a2f08', on: false },
+    { id: 'notes', name: 'Notes', rib: '#3e5b6e', dark: '#1d2f3b', on: true },
+  ];
+  // Pages that come and go by themselves (here: a timesheet is on, no inbox yet).
+  const AUTO = [{ name: 'Hours', rib: '#5b3f7a', dark: '#2c1d3d', on: true }, { name: 'Post', rib: '#9b3a26', dark: '#4e1a10', on: false }];
+
+  const chooser = document.getElementById('chooser');
+  const ribbons = document.getElementById('ribbons');
+  const ribbon = (p) => `<button type="button" class="ribbon" style="--rib:${p.rib};--rib-dark:${p.dark}"><span>${p.name}</span></button>`;
+
+  function render() {
+    chooser.replaceChildren(...PAGES.map((p) => {
+      const pick = document.createElement('div');
+      pick.className = `pick${p.fixed ? ' fixed' : ''}`;
+      pick.style.cssText = `--rib:${p.rib};--rib-dark:${p.dark}`;
+      pick.innerHTML = ribbon(p) + '<span class="roll" aria-hidden="true"></span>' +
+        `<span class="note">${p.fixed ? 'always here' : p.on ? '' : 'tucked away'}</span>`;
+      const b = pick.querySelector('.ribbon');
+      b.setAttribute('aria-pressed', String(p.on));
+      b.setAttribute('aria-label', `${p.name}: ${p.fixed ? 'always kept' : p.on ? 'kept, click to tuck away' : 'tucked away, click to bring back'}`);
+      if (!p.fixed) b.addEventListener('click', () => { p.on = !p.on; render(); });
+      return pick;
+    }));
+    const shown = [...PAGES.filter((p) => p.on), ...AUTO.filter((p) => p.on)];
+    ribbons.innerHTML = shown.map((p, i) => ribbon(p).replace('class="ribbon"', `class="ribbon"${i === 0 ? ' aria-selected="true"' : ''}`)).join('');
+  }
+  render();
+</script>
+</body>
+</html>

@@ -11,13 +11,12 @@
 //   pip.update()   call whenever the timer or your buddy changes
 
 import { $, el, fmtClock } from './util.js';
-import { PHASES } from './timer.js';
 import { beastShort } from './coats.js';
 import * as art from './scene/art.js';
 import { toast } from './ui/toast.js';
 import { isMac, send } from './native.js';
 
-const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away' };
+const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away', meeting: 'idle' };
 
 export function initPip({ timer, buddies, task, next = () => null, complete = () => {}, look }) {
   const btn = $('#pipBtn');
@@ -101,15 +100,17 @@ export function initPip({ timer, buddies, task, next = () => null, complete = ()
     const doc = win.document;
     doc.body.dataset.phase = timer.phase;
     doc.body.dataset.backdrop = backdrop;
-    const clock = fmtClock(timer.remaining);
-    const fresh = !timer.running && timer.remaining >= timer.total - 500;
-    ui.phase.textContent = PHASES[timer.phase];
+    const clock = fmtClock(timer.countsUp ? timer.elapsed : timer.remaining);
+    ui.phase.textContent = timer.label;
     ui.time.textContent = clock;
-    ui.toggle.textContent = timer.running ? 'Pause' : fresh ? (timer.phase === 'focus' ? 'Start focus' : 'Start break') : 'Resume';
+    ui.toggle.textContent = timer.toggleLabel;
+    ui.skip.textContent = timer.skipLabel;
+    ui.skip.setAttribute('aria-label', timer.countsUp ? timer.skipLabel : 'Skip to the next phase');
+    ui.skip.hidden = timer.countsUp && timer.fresh;
     const t = task();
     const onTask = timer.phase === 'focus' && !!t;
     shownId = onTask ? t.id : '';
-    ui.taskText.textContent = timer.phase === 'focus' ? t?.title || (timer.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
+    ui.taskText.textContent = timer.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : timer.phase === 'focus' ? t?.title || (timer.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
     ui.taskText.title = onTask ? t.title : ''; // the whole name on hover when it's cut short
     ui.done.hidden = !onTask;
     ui.done.checked = false;
@@ -120,7 +121,7 @@ export function initPip({ timer, buddies, task, next = () => null, complete = ()
     ui.buddies.textContent = n ? `${n} ${n === 1 ? 'buddy' : 'buddies'} working with you` : '';
     ui.scene.setAttribute('aria-label', `Your ${beastShort(beast)} at its desk`);
     ui.desk.setBeast({ beast, coat, pose: POSE[status] || 'idle' });
-    doc.title = timer.running ? `${clock} ${PHASES[timer.phase]}` : 'Old Possum';
+    doc.title = timer.running ? `${clock} ${timer.label}` : 'Old Possum';
   }
 
   return { update };

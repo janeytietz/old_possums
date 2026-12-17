@@ -39,8 +39,8 @@
 .possum #writing-arm { transform-origin: 520px 430px; }
 .possum #resting-arm { transform-origin: 620px 485px; }
 .possum #tail { transform-origin: 858px 650px; animation: flick 15s ease-in-out infinite; }
-.possum.focus #writing-arm { animation: write 2.8s ease-in-out infinite; }
-.possum.focus #head { animation: head-look 11s steps(1, end) infinite; }
+.possum.focus #writing-arm { animation: write 3.4s ease-in-out infinite; }
+.possum.focus #head { animation: head-look 11s ease-in-out infinite; }
 .possum.brk #head { transform: rotate(-2.5deg) translate(0, -4px); }
 /* away: until the playing-dead drawing exists, it shuts its eyes and slumps */
 .possum.away #head { transform: rotate(5deg) translate(2px, 8px); }
@@ -50,26 +50,29 @@
 .cat #arm { transform-origin: 524px 408px; }
 .cat #head { transform-origin: 556px 334px; }
 .cat #tail { transform-origin: 806px 642px; animation: flick 14s ease-in-out infinite; }
-.cat.focus #arm { animation: write 2.6s ease-in-out infinite; }
-.cat.focus #head { animation: head-look 10s steps(1, end) infinite; }
+.cat.focus #arm { animation: write 3.2s ease-in-out infinite; }
+.cat.focus #head { animation: head-look 10s ease-in-out infinite; }
 .cat.focus #tail { animation-duration: 12s; }
 .cat.brk #head { transform: rotate(-2deg) translate(0, -3px); }
 .cat.away #head { transform: rotate(4deg) translate(1px, 6px); }
 .cat.away #tail { animation: none; }
 
+/* writing: a few short pen strokes along the line (2 or 3px at the nib), then
+   back to the start and a pause, as if reading it over. Small, so the cut-out
+   paw never slides about. */
 @keyframes write {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  20% { transform: rotate(-1.6deg) translate(2px, -1px); }
-  40% { transform: rotate(0.4deg) translate(5px, 1px); }
-  60% { transform: rotate(-1.2deg) translate(8px, -1px); }
-  80% { transform: rotate(0.6deg) translate(3px, 1px); }
+  0%, 56%, 100% { transform: rotate(0deg) translate(0, 0); }
+  8% { transform: rotate(-0.7deg) translate(0.5px, -0.5px); }
+  16% { transform: rotate(0.2deg) translate(1px, 0); }
+  24% { transform: rotate(-0.6deg) translate(1.5px, -0.5px); }
+  32% { transform: rotate(0.25deg) translate(2px, 0); }
+  42% { transform: rotate(-0.4deg) translate(2px, -0.3px); }
 }
-/* held poses: look down at the book, one small correction, back */
+/* the head: eased slowly down to the book, held, and back (never snapping) */
 @keyframes head-look {
-  0%, 58%, 100% { transform: rotate(0deg) translate(0, 0); }
-  62%, 76% { transform: rotate(2.4deg) translate(1px, 3px); }
-  80%, 86% { transform: rotate(1.2deg) translate(0, 2px); }
-  90% { transform: rotate(-0.5deg) translate(0, 0); }
+  0%, 55%, 100% { transform: rotate(0deg) translate(0, 0); }
+  64%, 78% { transform: rotate(1.6deg) translate(0.5px, 2px); }
+  87% { transform: rotate(0.5deg) translate(0, 0.8px); }
 }
 @keyframes flick { 0%, 78%, 100% { transform: rotate(0deg); } 84% { transform: rotate(-4deg); } 90% { transform: rotate(2deg); } 95% { transform: rotate(-0.5deg); } }
 @keyframes blink { 0%, 95%, 100% { transform: scaleY(0); } 97% { transform: scaleY(1); } }

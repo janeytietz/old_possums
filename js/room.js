@@ -14,7 +14,7 @@ import { clamp, cleanText, pick } from './util.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/@trystero-p2p/nostr@0.26.0/+esm';
 const APP_ID = 'pomocat-buddy-doubling-v1';
-const STATUSES = ['focus', 'break', 'paused', 'idle', 'away'];
+const STATUSES = ['focus', 'break', 'paused', 'idle', 'away', 'meeting'];
 const PROPS = ['laptop', 'notebook', 'book'];
 const MAX_BYTES = 4096;
 
@@ -69,6 +69,7 @@ function cleanPresence(d) {
     task: cleanText(d.task, 80),
     sessions: clamp(Math.floor(+d.sessions || 0), 0, 999),
     follow: !!d.follow,
+    countsUp: !!d.countsUp,
   };
 }
 

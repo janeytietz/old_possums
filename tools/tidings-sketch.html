@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tidings</title>
+<!-- A sketch, not the app: the day's tidings, the things to know that come
+     with the morning post. Plate I is the Post page with them on its right
+     page, plate II the note on the timer. Made-up news throughout. -->
+<link href="https://fonts.googleapis.com/css2?family=Texturina:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fondamento&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/app.css" />
+<style>
+  body { overflow: auto; padding: 28px 32px 60px; background: var(--page); }
+  .sketch-head { max-width: 76ch; margin: 0 0 18px; }
+  .sketch-head h1 { margin: 0 0 6px; font-size: 26px; }
+  .sketch-head p, .caption { margin: 0 0 8px; font-size: 15px; font-style: italic; color: var(--ink-2); max-width: 76ch; }
+  .caption b { font-style: normal; color: var(--ink); }
+  .plate-title { margin: 26px 0 8px; font-size: 18px; color: var(--red); }
+  /* A transform makes the planner's fixed layout sit inside the plate. */
+  .plate { position: relative; transform: translateZ(0); overflow: hidden; border: 2px solid var(--ink); border-radius: 6px; background: var(--page); }
+  .plate-1 { height: 1060px; max-width: 1280px; }
+  .plate .planner-sheet { top: 104px; }
+  .plate-2 { height: 330px; max-width: 760px; }
+  .plate .sheet-tools { display: none; }
+
+  /* The broadsheet */
+  .tidings { margin: 0 0 22px; }
+  .masthead { text-align: center; padding: 8px 0 6px; border-top: 3px double var(--ink); border-bottom: 1.5px solid var(--ink); }
+  .masthead .name { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; color: var(--ink); filter: url(#hand); }
+  .masthead .name .initial { color: var(--red); font-size: 1.25em; }
+  .masthead .edition { margin: 2px 0 0; font-size: 13.5px; font-style: italic; color: var(--ink-2); }
+  .t-section { margin: 14px 0 2px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red); }
+  .tiding { position: relative; margin: 0; padding: 7px 0 7px 20px; font-size: 15.5px; line-height: 1.45; }
+  .tiding::before { content: '¶'; position: absolute; left: 0; top: 7px; color: var(--red); font-weight: 700; }
+  .tiding .from { font-style: italic; color: var(--ink-2); font-size: 14px; }
+  .tiding .why { display: block; font-style: italic; color: var(--ink-2); font-size: 13.5px; }
+  .tiding .link-btn { font-size: 14px; margin-left: 6px; }
+  .the-end { margin: 14px 0 0; padding-top: 10px; text-align: center; font-style: italic; color: var(--ink-2); font-size: 15px; border-top: 1.5px solid var(--ink); }
+  .the-end .leaf-mark { display: block; color: var(--red); font-style: normal; font-size: 20px; line-height: 1; margin-bottom: 4px; }
+  .post-spread .spread-right > h3.small { font-size: 20px; margin-top: 18px; }
+  /* Tidings on the left, letters on the right (they need the room). */
+  .plate .post-spread { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .plate .post-spread .spread-right { display: block; }
+  .plate .post-spread .spread-right .rubric { margin-top: 0; }
+  .plate .post-spread .kept li { font-size: 14.5px; }
+
+  /* Plate II: the timer before you start */
+  .idle { display: grid; justify-items: center; gap: 10px; padding: 36px 20px; color: var(--on-page); text-align: center; }
+  .idle .time { font-size: 96px; }
+</style>
+</head>
+<body data-backdrop="parchment">
+<svg class="ink-defs" aria-hidden="true" focusable="false" width="0" height="0">
+  <filter id="ink" x="-6%" y="-10%" width="112%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="inkbig" x="-1%" y="-1%" width="102%" height="102%"><feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="hand" x="-2%" y="-12%" width="104%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="1" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <symbol id="seal" viewBox="0 0 40 40"><path d="M20 2 C24 5 27 3 29 6 C31 9 35 9 35 13 C36 17 39 19 37 22 C36 26 38 29 34 31 C31 33 31 37 27 37 C24 37 22 40 19 38 C15 37 12 39 10 36 C7 34 3 34 4 30 C3 27 0 24 3 21 C4 18 2 15 5 12 C7 9 7 5 11 5 C14 4 16 1 20 2 Z" fill="#9b3a26" stroke="#1c1913" stroke-width="1.6" stroke-linejoin="round"/><circle cx="20" cy="20" r="10.5" fill="none" stroke="#5e1f14" stroke-width="1.4"/><path d="M15.5 24 L15.5 16 L20 21 L24.5 16 L24.5 24" fill="none" stroke="#f6ecd4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="sketch-head">
+  <h1>Tidings: a sketch</h1>
+  <p>The messenger brings two things each morning: letters, which are things to do, and tidings, which are things to know. Tidings take the left page of the Post, so you read what’s happening first, one edition a day, gone when the next one comes. Letters take the right page and stay there until you decide. Made-up news.</p>
+</header>
+
+<h2 class="plate-title">I. The Post, with the day's tidings</h2>
+<p class="caption">Left page: know. Right page: act. You read the news, then decide on the letters, the way you’d read a page left to right. On a day with no tidings, the letters stay on the left page, as now. At most six tidings, one line each, with where they came from. Any one can become a task if it turns out to need doing (“Make it a task” shows when you point at it, as on the printers’ line); otherwise you just read it. There's no count and nothing to clear, and it ends. <b>Worth a look</b> comes later, once your inbox settings say what you like, and each one says why it was picked, so you can tell the inbox when it's wrong.</p>
+<div class="plate plate-1">
+  <div class="planner">
+    <header class="planner-top">
+      <h2 class="brand"><span class="initial">T</span>he Planner</h2>
+      <nav class="planner-nav" aria-label="Planner">
+        <span class="planner-clock">Thursday <b>9:12</b></span>
+        <button class="ink-btn main" type="button">Back to the timer</button>
+      </nav>
+    </header>
+    <section class="planner-sheet" aria-label="Planner">
+      <div class="ribbons" role="tablist" aria-label="Planner pages">
+        <button role="tab" type="button" class="ribbon" style="--rib: #a8432e; --rib-dark: #5e1f14"><span>Today</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #2f4f8f; --rib-dark: #16264a"><span>Week</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #6e2b3d; --rib-dark: #3a1420"><span>Month</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #5a4636; --rib-dark: #2e2219"><span>Archive</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #5b3f7a; --rib-dark: #2c1d3d"><span>Hours</span></button>
+        <button role="tab" type="button" class="ribbon" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button>
+        <button role="tab" type="button" class="ribbon" aria-selected="true" style="--rib: #9b3a26; --rib-dark: #4e1a10"><span>Post</span><span class="badge">3</span></button>
+      </div>
+      <div class="planner-body">
+        <div class="spread post-spread">
+          <section class="spread-left" aria-label="The day’s tidings">
+            <div class="tidings">
+              <div class="masthead">
+                <p class="name"><span class="initial">T</span>idings</p>
+                <p class="edition">Thursday 18 December, from Robin’s morning inbox</p>
+              </div>
+              <p class="t-section">Happening</p>
+              <p class="tiding">The reading group moves to the back room from January. <span class="from">Slack, 17 Dec</span></p>
+              <p class="tiding">The printers say the proofs come Monday, not Friday. <span class="from">Their email, 17 Dec</span> <button class="link-btn" type="button">Make it a task</button></p>
+              <p class="tiding">The office is closed from 24 December to 2 January. <span class="from">Email from the office</span></p>
+              <p class="tiding">Sam shared the chapter two draft with you. <span class="from">Google Drive, yesterday</span></p>
+              <p class="t-section">Worth a look</p>
+              <p class="tiding">A short history of medieval bookbinding, six minutes. <span class="from">A newsletter you get</span> <button class="link-btn" type="button">Read it</button>
+                <span class="why">Because you said you like book history.</span></p>
+              <p class="tiding">The library’s winter talks are open for booking. <span class="from">The library’s newsletter</span> <button class="link-btn" type="button">Read it</button>
+                <span class="why">Because you go to the library a lot.</span></p>
+              <p class="the-end"><span class="leaf-mark" aria-hidden="true">❧</span>That’s the news. Back to your own work.</p>
+            </div>
+          </section>
+          <section class="spread-right" aria-label="Letters in the post">
+            <h2 class="rubric"><span class="initial">L</span>etters in the post</h2>
+            <p class="from-line">From <b>Robin’s morning inbox</b>, written today at 7:41.</p>
+            <div class="keep-row">
+              <button class="btn btn-main" type="button">Keep all three</button>
+              <span class="aside">or go through them one by one</span>
+            </div>
+            <div class="letters">
+              <article class="letter">
+                <span class="p-initial" style="background:#cfe0cf">W</span>
+                <div class="letter-body">
+                  <p class="title">Send Sam your notes on chapter two</p>
+                  <p class="ctx">Email from Sam, 16 Dec. He’d like them before the meeting.</p>
+                  <p class="file"><label>File under <select class="blank"><option>Work</option></select></label></p>
+                </div>
+                <p class="due">Today</p>
+                <div class="acts"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></div>
+              </article>
+              <article class="letter">
+                <span class="p-initial" style="background:#cfe0cf">W</span>
+                <div class="letter-body">
+                  <p class="title">Send the printers the final cover</p>
+                  <p class="ctx">Email from the printers, 15 Dec.</p>
+                  <p class="file"><label>File under <select class="blank"><option>Work</option></select></label></p>
+                </div>
+                <p class="due later">Due Monday</p>
+                <div class="acts"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></div>
+              </article>
+              <article class="letter">
+                <span class="p-initial" style="background:#f4d3c0">L</span>
+                <div class="letter-body">
+                  <p class="title">Renew the library books</p>
+                  <p class="ctx">Calendar reminder, three books due.</p>
+                  <p class="file"><label>File under <select class="blank"><option>Life admin</option></select></label></p>
+                </div>
+                <p class="due later">Due 23 Dec</p>
+                <div class="acts"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></div>
+              </article>
+            </div>
+            <h3 class="small">Kept today</h3>
+            <p class="aside">Nothing yet. What you keep goes straight into your planner, and you can undo it here today.</p>
+          </section>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<h2 class="plate-title">II. The note on the timer</h2>
+<p class="caption">The same one note as before, once a day at most and only before you start. It says the tidings came too, and opens the same page. Tidings never show on a break: a break spent reading work news isn’t a break.</p>
+<div class="plate plate-2">
+  <div class="idle">
+    <div class="phase-label">Focus</div>
+    <div class="time">25:00</div>
+    <button class="ink-btn main" type="button">Start focus</button>
+    <p class="post-note"><svg class="seal" aria-hidden="true"><use href="#seal"/></svg> Three letters and the day’s tidings came this morning. <button class="link-btn" type="button">Open the post</button></p>
+  </div>
+</div>
+
+<h2 class="plate-title">What stays private</h2>
+<p class="caption">Tidings are written by your own Claude from your own accounts, read by your own Old Possum, and kept nowhere else: not in buddy rooms, not in backup copies, and gone the next day. Each one is a single line in the inbox’s own words, never a quote, and the inbox leaves out anything sensitive (health, pay, HR, family) altogether.</p>
+</body>
+</html>

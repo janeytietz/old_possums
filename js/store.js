@@ -4,8 +4,15 @@
 
 import { dayKey, daysBetween, debounce, uid } from './util.js';
 import { COAT_IDS } from './coats.js';
+import { emptyInbox } from './inbox-merge.js';
 
 const KEY = 'pomocat:v2';
+
+// The planner's pages you can choose between (Settings, Your planner). New
+// books start with the everyday ones; Hours and the Post come and go by
+// themselves (js/pages.js).
+export const CHOOSABLE_PAGES = ['today', 'week', 'columns', 'board', 'calendar', 'projects', 'archive', 'progress', 'notes'];
+export const STARTER_PAGES = ['today', 'week', 'calendar', 'projects', 'archive', 'notes'];
 
 // Projects (stored as `categories` for older saved data). The prop is what
 // your cat works with while you focus on that project.
@@ -57,6 +64,20 @@ function defaults() {
     // how many finished tasks it has eaten.
     pig: { thoughts: [], eaten: 0 },
     timer: { focus: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false },
+    // How you're working: 'classic' (set lengths) or 'deep' (no set end). Meetings
+    // are a phase of their own (js/timer.js).
+    mode: 'classic',
+    // Deep focus: a soft bell every `bell` minutes, and a reminder to rest at `limit`.
+    deep: { bell: 30, limit: 90 },
+    // After a meeting longer than `longAfter` minutes, offer a `breakMin`-minute break.
+    meeting: { offerBreak: true, longAfter: 45, breakMin: 5 },
+    // Quiet my Mac (Mac app only): run the person's own shortcuts that turn Do Not
+    // Disturb on and off, for focus and meetings or for meetings only.
+    quiet: { on: false, meetingsOnly: false, onName: 'Old Possum quiet on', offName: 'Old Possum quiet off' },
+    // The timesheet: every stretch of focus and every meeting, written down as it
+    // happens (log), shown week by week in the planner's Hours page.
+    timesheet: { on: true, round: 15, format: 'decimal' },
+    log: [],
     categories: structuredClone(DEFAULT_CATEGORIES),
     category: 'admin',
     countdown: { on: false, label: '', date: '' },
@@ -69,7 +90,10 @@ function defaults() {
     room: { shareTask: true, follow: true, last: '' },
     tasks: [],
     session: { taskIds: [] },
-    planner: { archiveAfter: 7, tab: 'board', project: 'all', weekend: false, weekNotes: {} },
+    planner: { archiveAfter: 7, tab: 'today', project: 'all', weekend: false, weekNotes: {}, pages: [...STARTER_PAGES] },
+    // The post (js/inbox.js): tasks from a task inbox, waiting as letters until
+    // you keep them or turn them away.
+    inbox: emptyInbox(),
     held: [],
     notes: '',
     stats: { xp: 0, level: 1, streak: 0, lastDay: null, days: {}, byCat: {}, totalMin: 0, sessions: 0 },
@@ -146,10 +170,19 @@ function load() {
   }
   // Had the cat before coats came from cards: every coat stays theirs.
   if (saved && !saved.unlocks?.coats && s.unlocks.beasts.includes('cat')) s.unlocks.coats = [...COAT_IDS];
+  // Books from before you could choose planner pages keep every page they had.
+  if (saved && !Array.isArray(saved.planner?.pages)) s.planner.pages = [...CHOOSABLE_PAGES];
   ownFromUnlocks(s);
   checkUnlocks(s);
   upgradeTasks(s);
+  pruneLog(s);
   return s;
+}
+
+// The timesheet keeps a little over a year.
+function pruneLog(s) {
+  const keep = Date.now() - 400 * 864e5;
+  s.log = (Array.isArray(s.log) ? s.log : []).filter((b) => b && b.end > keep && b.end > b.start);
 }
 
 // Cards you'd already have from your unlocks (saves from before the cards).
@@ -270,12 +303,30 @@ export function creditFocus(minutes, catId = state.category) {
   return gained;
 }
 
-export function completeSession() {
-  today().sessions += 1;
-  state.stats.sessions += 1;
+export function completeSession(n = 1) {
+  today().sessions += n;
+  state.stats.sessions += n;
   touchStreak();
   save();
   emit('stats');
+}
+
+// ── Timesheet ───────────────────────────────────────────────────────────────
+/**
+ * Write down a stretch of work: { start, end, kind: focus | deep | meeting,
+ * project, tasks }. One that carries straight on from the last (same kind and
+ * project, under a minute apart, as when a room's timer is nudged) joins it.
+ */
+export function logBlock(b) {
+  const last = state.log[state.log.length - 1];
+  if (last && last.kind === b.kind && last.project === b.project && b.start - last.end < 60000 && b.start >= last.start) {
+    last.end = Math.max(last.end, b.end);
+    for (const t of b.tasks) if (!last.tasks.includes(t) && last.tasks.length < 8) last.tasks.push(t);
+  } else {
+    state.log.push({ id: uid(), start: b.start, end: b.end, kind: b.kind, project: b.project, tasks: b.tasks.slice(0, 8) });
+  }
+  save();
+  emit('log');
 }
 
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 200, 365];
@@ -309,7 +360,8 @@ export function todayStats() {
 // ── Import / export ─────────────────────────────────────────────────────────
 export function exportData() {
   const { _migrated, run, ...rest } = state;
-  return JSON.stringify({ app: 'pomocat', exported: new Date().toISOString(), ...rest }, null, 2);
+  // The day's tidings are summaries of other people's messages: they stay out of copies.
+  return JSON.stringify({ app: 'pomocat', exported: new Date().toISOString(), ...rest, inbox: { ...rest.inbox, tidings: {} } }, null, 2);
 }
 
 export function importData(json) {
@@ -317,6 +369,7 @@ export function importData(json) {
   // Backups keep the app's old id, 'pomocat', so older files still import.
   if (!data || data.app !== 'pomocat') throw new Error('That file is not a backup from this app.');
   const next = merge(defaults(), data);
+  if (!Array.isArray(data.planner?.pages)) next.planner.pages = [...CHOOSABLE_PAGES];
   checkUnlocks(next);
   delete next.app;
   delete next.exported;

@@ -18,6 +18,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web/assets"
 cp .build/release/OldPossum "$APP/Contents/MacOS/OldPossum"
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp Resources/menubar-*.png "$APP/Contents/Resources/"   # the menu bar possum (tools/art-src/menubar/)
 
 # The web app: pages, styles, code and the art it uses (not the tools folder).
 cp "$WEB/index.html" "$WEB/widget.html" "$WEB/manifest.webmanifest" "$APP/Contents/Resources/web/"
