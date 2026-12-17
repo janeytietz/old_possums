@@ -557,11 +557,6 @@ textarea.grid-paper { flex: 1; min-height: 280px; border: 0; padding: 4px 6px; l
 .pig-pop { position: absolute; left: 0; bottom: calc(100% + 10px); width: min(320px, 86vw); }
 .pig-pop .rubric { padding-right: 52px; }
 .pig-close { position: absolute; top: 18px; right: 20px; font-size: 14px; }
-.pig-list { list-style: none; margin: 0; padding: 0; }
-.pig-list li { padding: 8px 0 10px; }
-.pig-list .thought { display: block; font-size: 16px; }
-.pig-acts { display: flex; gap: 16px; margin-top: 4px; }
-.pig-acts .link-btn { font-size: 14px; }
 .planner-pig { position: absolute; top: 94px; right: 430px; z-index: 6; width: 76px; height: 84px; } /* perched on the page's top edge, left of your buddy */
 .planner-pig.drop .pig-art { transform: scale(1.14) rotate(-5deg); }
 .planner.dragging .planner-pig .pig-art { animation: tub-wobble 1.4s ease-in-out infinite; }
@@ -775,3 +770,40 @@ body.widget[data-backdrop='vault'] .w-phase { color: #f2a48c; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .inscribe .ch { animation: none !important; opacity: 1; }
 }
+
+/* ── What kind of time: three words under the timer; the chosen one ringed in
+   red ink, the way a rubricator marks a word on the page ── */
+.modes { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 4px; margin-top: 8px; }
+.mode { position: relative; border: 0; background: transparent; color: var(--on-page-2); font-size: 16px; padding: 6px 14px; cursor: pointer; }
+.mode:hover { color: var(--on-page); }
+.mode[aria-checked='true'] { color: var(--on-page); font-weight: 600; }
+.mode[aria-checked='true']::before {
+  content: ''; position: absolute; inset: -2px -4px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 40' preserveAspectRatio='none'%3E%3Cpath d='M14 27 C 4 19 14 7 44 5 C 76 3 112 6 114 19 C 116 31 86 37 56 36 C 28 35 7 31 6 21 C 5 13 18 8 30 7' fill='none' stroke='%23a8432e' stroke-width='2.2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+body[data-backdrop='vault'] .mode[aria-checked='true']::before { filter: brightness(1.6); }
+
+/* ── Hours: a ledger, ruled like an account book (double red rules, totals ruled off) ── */
+.hours-page { max-width: 880px; }
+.ledger-wrap { overflow-x: auto; margin: 6px 0 4px; }
+.ledger { border-collapse: collapse; width: 100%; min-width: 640px; background: var(--paper); font-size: 15px; }
+.ledger th, .ledger td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger td { font-family: var(--num); font-size: 17px; }
+.ledger thead th { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red); border-bottom: 3px double var(--red); }
+.ledger thead th:first-child, .ledger tbody th, .ledger tfoot th { text-align: left; }
+.ledger tbody th { font-weight: 600; white-space: normal; }
+.ledger .sum { border-left: 1px solid var(--red); }
+.ledger tfoot th, .ledger tfoot td { border-top: 3px double var(--red); border-bottom: 0; font-weight: 700; }
+.ledger .today { background: color-mix(in srgb, var(--ochre) 16%, transparent); }
+.ledger .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 1px solid var(--ink); border-radius: 50%; vertical-align: 1px; }
+.hours-actions { margin-bottom: 4px; }
+.hours-h { margin: 24px 0 2px; }
+.hours-day h5 { margin: 12px 0 2px; font-size: 16px; font-weight: 700; }
+.hours-entries { list-style: none; margin: 0; padding: 0; }
+.hours-entries li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.hours-entries .when { min-width: 9.5em; font-family: var(--num); font-variant-numeric: tabular-nums; }
+.hours-entries .what { flex: 1; min-width: 0; }
+.hours-entries .what i { color: var(--ink-2); }
+.hours-entries .strike { font-size: 14px; }
+/* In a meeting, this session's tasks step aside (the pig stays, for stray thoughts). */
+body[data-phase='meeting'] .side-right .leaf[aria-labelledby='sessionTitle'] { display: none !important; }

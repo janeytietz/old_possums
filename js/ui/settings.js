@@ -5,7 +5,7 @@ import { COAT_LIST, BEAST_LIST, BACKDROP_LIST } from '../coats.js';
 import { $, el, clamp, cleanText, uid, dayKey, icon } from '../util.js';
 import { play } from '../sound.js';
 import { getKey, setKey } from '../claude-sort.js';
-import { isMac, send as sendMac } from '../native.js';
+import { isMac, send as sendMac, listShortcuts } from '../native.js';
 import { toast } from './toast.js';
 
 export function initSettings({ timer, buddyPreview }) {
@@ -41,6 +41,19 @@ export function initSettings({ timer, buddyPreview }) {
     $('#setNotify').checked = isMac ? state.notify : state.notify && 'Notification' in window && Notification.permission === 'granted';
     $('#setTheme').value = state.theme;
     $('#setTime').value = state.scene.time;
+    $('#setBell').value = state.deep.bell;
+    $('#setLimit').value = state.deep.limit;
+    $('#setMeetBreak').checked = state.meeting.offerBreak;
+    $('#setMeetLong').value = state.meeting.longAfter;
+    $('#setMeetRest').value = state.meeting.breakMin;
+    $('#quietBox').hidden = !isMac;
+    $('#quietWeb').hidden = isMac;
+    $('#setQuiet').checked = state.quiet.on;
+    $('#setQuietWhen').value = state.quiet.meetingsOnly ? 'meetings' : 'all';
+    $('#setQuietOn').value = state.quiet.onName;
+    $('#setQuietOff').value = state.quiet.offName;
+    $('#quietNote').textContent = '';
+    $('#setTimesheet').checked = state.timesheet.on;
   }
 
   // ── Your buddy ──
@@ -160,6 +173,50 @@ export function initSettings({ timer, buddyPreview }) {
   num('#setEvery', 'longEvery', 1, 12);
   $('#setAutoBreak').addEventListener('change', (e) => update('timer', (s) => { s.timer.autoBreak = e.target.checked; }));
   $('#setAutoFocus').addEventListener('change', (e) => update('timer', (s) => { s.timer.autoFocus = e.target.checked; }));
+
+  // ── Deep focus and meetings ──
+  const field = (sel, topic, path, lo, hi) =>
+    $(sel).addEventListener('change', (e) => {
+      const v = clamp(Math.round(+e.target.value || 0), lo, hi);
+      e.target.value = v;
+      update(topic, (s) => { s[path[0]][path[1]] = v; });
+    });
+  field('#setBell', 'deep', ['deep', 'bell'], 5, 240);
+  field('#setLimit', 'deep', ['deep', 'limit'], 10, 240);
+  field('#setMeetLong', 'meeting', ['meeting', 'longAfter'], 5, 240);
+  field('#setMeetRest', 'meeting', ['meeting', 'breakMin'], 1, 30);
+  $('#setMeetBreak').addEventListener('change', (e) => update('meeting', (s) => { s.meeting.offerBreak = e.target.checked; }));
+
+  // ── Quiet my Mac ── (the Mac app runs the shortcuts; see mac/Sources/OldPossum/Quiet.swift)
+  $('#setQuiet').addEventListener('change', (e) => {
+    update('quiet', (s) => { s.quiet.on = e.target.checked; });
+    if (e.target.checked) checkQuiet();
+  });
+  $('#setQuietWhen').addEventListener('change', (e) => update('quiet', (s) => { s.quiet.meetingsOnly = e.target.value === 'meetings'; }));
+  const shortcutName = (sel, key) => $(sel).addEventListener('change', (e) => {
+    const v = cleanText(e.target.value, 80);
+    e.target.value = v;
+    update('quiet', (s) => { s.quiet[key] = v; });
+  });
+  shortcutName('#setQuietOn', 'onName');
+  shortcutName('#setQuietOff', 'offName');
+  async function checkQuiet() {
+    const note = $('#quietNote');
+    note.textContent = 'Looking in your Shortcuts…';
+    try {
+      const names = new Set(await listShortcuts());
+      const missing = [state.quiet.onName, state.quiet.offName].filter((n) => !names.has(n));
+      note.textContent = !missing.length
+        ? 'Found both shortcuts. Your Mac goes quiet when you start, and comes back when you stop.'
+        : `Can’t find ${missing.map((n) => `“${n}”`).join(' or ')} in your Shortcuts yet. Make ${missing.length === 1 ? 'it' : 'them'} as below, named exactly so.`;
+    } catch (err) {
+      note.textContent = err.message || 'Couldn’t look in your Shortcuts.';
+    }
+  }
+  $('#checkQuiet').addEventListener('click', checkQuiet);
+
+  // ── Timesheet ──
+  $('#setTimesheet').addEventListener('change', (e) => update('timesheet', (s) => { s.timesheet.on = e.target.checked; }));
 
   // ── Categories ──
   function renderCategories() {

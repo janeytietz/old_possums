@@ -57,6 +57,20 @@ function defaults() {
     // how many finished tasks it has eaten.
     pig: { thoughts: [], eaten: 0 },
     timer: { focus: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false },
+    // How you're working: 'classic' (set lengths) or 'deep' (no set end). Meetings
+    // are a phase of their own (js/timer.js).
+    mode: 'classic',
+    // Deep focus: a soft bell every `bell` minutes, and a reminder to rest at `limit`.
+    deep: { bell: 30, limit: 90 },
+    // After a meeting longer than `longAfter` minutes, offer a `breakMin`-minute break.
+    meeting: { offerBreak: true, longAfter: 45, breakMin: 5 },
+    // Quiet my Mac (Mac app only): run the person's own shortcuts that turn Do Not
+    // Disturb on and off, for focus and meetings or for meetings only.
+    quiet: { on: false, meetingsOnly: false, onName: 'Old Possum quiet on', offName: 'Old Possum quiet off' },
+    // The timesheet: every stretch of focus and every meeting, written down as it
+    // happens (log), shown week by week in the planner's Hours page.
+    timesheet: { on: true, round: 15, format: 'decimal' },
+    log: [],
     categories: structuredClone(DEFAULT_CATEGORIES),
     category: 'admin',
     countdown: { on: false, label: '', date: '' },
@@ -149,7 +163,14 @@ function load() {
   ownFromUnlocks(s);
   checkUnlocks(s);
   upgradeTasks(s);
+  pruneLog(s);
   return s;
+}
+
+// The timesheet keeps a little over a year.
+function pruneLog(s) {
+  const keep = Date.now() - 400 * 864e5;
+  s.log = (Array.isArray(s.log) ? s.log : []).filter((b) => b && b.end > keep && b.end > b.start);
 }
 
 // Cards you'd already have from your unlocks (saves from before the cards).
@@ -270,12 +291,30 @@ export function creditFocus(minutes, catId = state.category) {
   return gained;
 }
 
-export function completeSession() {
-  today().sessions += 1;
-  state.stats.sessions += 1;
+export function completeSession(n = 1) {
+  today().sessions += n;
+  state.stats.sessions += n;
   touchStreak();
   save();
   emit('stats');
+}
+
+// ── Timesheet ───────────────────────────────────────────────────────────────
+/**
+ * Write down a stretch of work: { start, end, kind: focus | deep | meeting,
+ * project, tasks }. One that carries straight on from the last (same kind and
+ * project, under a minute apart, as when a room's timer is nudged) joins it.
+ */
+export function logBlock(b) {
+  const last = state.log[state.log.length - 1];
+  if (last && last.kind === b.kind && last.project === b.project && b.start - last.end < 60000 && b.start >= last.start) {
+    last.end = Math.max(last.end, b.end);
+    for (const t of b.tasks) if (!last.tasks.includes(t) && last.tasks.length < 8) last.tasks.push(t);
+  } else {
+    state.log.push({ id: uid(), start: b.start, end: b.end, kind: b.kind, project: b.project, tasks: b.tasks.slice(0, 8) });
+  }
+  save();
+  emit('log');
 }
 
 const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 200, 365];

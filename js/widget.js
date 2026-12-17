@@ -6,7 +6,7 @@ import * as art from './scene/art.js';
 import { beastShort } from './coats.js';
 
 const $ = (id) => document.getElementById(id);
-const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away' };
+const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away', meeting: 'idle' };
 const handler = window.webkit?.messageHandlers?.possum;
 const send = (name) => handler?.postMessage({ type: 'command', name });
 
@@ -25,7 +25,8 @@ function clock(ms) {
 function tick() {
   if (!current) return;
   const left = current.running && current.endsAt ? current.endsAt - Date.now() : current.remaining;
-  $('wTime').textContent = clock(left);
+  // Deep focus and meetings count up: time spent, not time left.
+  $('wTime').textContent = clock(current.countsUp ? (current.total || 0) - left : left);
 }
 
 window.possumWidget = {
@@ -35,9 +36,11 @@ window.possumWidget = {
     document.body.dataset.backdrop = s.backdrop || 'parchment';
     $('wPhase').textContent = s.phaseLabel;
     $('wToggle').textContent = s.toggleLabel;
+    $('wSkip').textContent = s.skipLabel || 'Skip';
+    $('wSkip').hidden = !!(s.countsUp && s.fresh);
     // The task you're on, with a tick box: tick it and the next in this session takes its place.
     const onTask = s.phase === 'focus' && !!s.taskId;
-    $('wTask').textContent = s.phase === 'focus' ? s.task || (s.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
+    $('wTask').textContent = s.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : s.phase === 'focus' ? s.task || (s.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
     $('wTask').title = onTask ? s.task : ''; // the whole name on hover when it's cut short
     $('wDone').hidden = !onTask;
     $('wDone').checked = false;

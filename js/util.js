@@ -55,11 +55,13 @@ export function inscribe(node, text) {
 
 export const pad = (n) => String(n).padStart(2, '0');
 
+/** "18:24", or "1:05:00" from an hour up. */
 export function fmtClock(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(total / 60);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  return `${pad(m)}:${pad(s)}`;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 export function fmtMinutes(min) {

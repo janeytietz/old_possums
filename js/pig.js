@@ -1,13 +1,12 @@
 // The hungry pig: a pig-faced tub at the edge of the desk (a nod to Porky the
 // Litter Eater, drawn our own way). It does two jobs:
-//   - while you focus, you feed it stray thoughts; it hands them back on your
-//     break, where each becomes a task or is let go;
+//   - while you focus, you feed it stray thoughts; when the session's over it
+//     puts them on your Notes page ("Pour out your notes"), to sort with the rest;
 //   - it eats finished tasks as they go to the archive (planner.js archiveOld),
 //     or straight away if you drop a finished task on it in the planner.
 
 import { state, update, emit } from './store.js';
 import { uid, cleanText } from './util.js';
-import { addTask } from './planner.js';
 
 export function feed(text) {
   const clean = cleanText(text, 200);
@@ -18,17 +17,22 @@ export function feed(text) {
   return thought;
 }
 
-/** Let a thought go for good (the pig keeps it). */
-export function letGo(id) {
-  update('pig', (s) => { s.pig.thoughts = s.pig.thoughts.filter((t) => t.id !== id); });
-}
-
-/** Turn a thought it was keeping into a task. */
-export function makeTask(id, fields = {}) {
-  const t = state.pig.thoughts.find((x) => x.id === id);
-  if (!t) return null;
-  letGo(id);
-  return addTask({ title: t.text, ...fields });
+/**
+ * Put everything it's keeping on the Notes page, each thought on its own line
+ * after what's already written there. Returns the thoughts it moved.
+ */
+export function pourIntoNotes() {
+  const moved = state.pig.thoughts;
+  if (!moved.length) return [];
+  update('notes', (s) => {
+    const lines = moved.map((t) => t.text).join('\n');
+    const before = s.notes || '';
+    s.notes = before && !before.endsWith('\n') ? `${before}\n${lines}` : `${before}${lines}`;
+    s.pig.thoughts = [];
+  });
+  emit('pig');
+  emit('notesAdded', moved.length);
+  return moved;
 }
 
 /** Archive finished tasks into the pig now. Returns how many it ate. */

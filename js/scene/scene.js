@@ -10,7 +10,7 @@ import { el, icon, inscribe } from '../util.js';
 import { beastShort } from '../coats.js';
 import * as art from './art.js';
 
-const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away' };
+const POSE = { focus: 'focus', break: 'brk', paused: 'idle', idle: 'idle', away: 'away', meeting: 'idle' };
 
 export function createScene(root, { onBuddyClick } = {}) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

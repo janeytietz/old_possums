@@ -77,6 +77,7 @@
       </div>
       <p id="caption" class="caption"></p>
       <div id="cycle" class="cycle" aria-label="Sessions until a long break"></div>
+      <div id="modes" class="modes show-idle show-break" role="radiogroup" aria-label="What kind of time this is"></div>
       <label class="working-on show-idle show-break"><span>Working on</span><select id="category"></select></label>
       <div id="syncRow" class="sync-row show-idle show-break" hidden>
         <label class="switch"><input id="followToggle" type="checkbox" checked /><span class="track" aria-hidden="true"></span><span>Use the room timer</span></label>
@@ -108,17 +109,13 @@
           <button class="btn btn-soft" type="submit">Add</button>
         </form>
       </section>
-      <section id="pigKept" class="leaf show-idle show-break" aria-labelledby="pigKeptTitle" hidden>
-        <h2 id="pigKeptTitle" class="rubric"><span class="initial">T</span>he pig kept these</h2>
-        <ul id="pigList" class="pig-list"></ul>
-      </section>
     </aside>
 
     <!-- The hungry pig, at the edge of the desk -->
     <div id="pigSpot" class="pig-spot">
       <div id="pigPop" class="pig-pop leaf plain" role="dialog" aria-labelledby="pigPopTitle" hidden>
         <h2 id="pigPopTitle" class="rubric"><span class="initial">F</span>eed the pig</h2>
-        <p class="aside">A stray thought pulling at you? Give it to the pig. It hands it back on your break.</p>
+        <p class="aside">A stray thought pulling at you? Give it to the pig. When the session’s over, it puts it on your Notes page.</p>
         <form id="pigForm" class="quick-add" autocomplete="off">
           <input id="pigInput" type="text" maxlength="200" placeholder="buy oat milk, email Sam…" aria-label="A stray thought" />
           <button class="btn btn-soft" type="submit">Feed it</button>
@@ -167,6 +164,7 @@
           <button role="tab" data-ptab="projects" type="button" class="ribbon" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button>
           <button role="tab" data-ptab="archive" type="button" class="ribbon" style="--rib: #5a4636; --rib-dark: #2e2219"><span>Archive</span></button>
           <button role="tab" data-ptab="progress" type="button" class="ribbon" style="--rib: #8a5a14; --rib-dark: #4a2f08"><span>Tally</span></button>
+          <button role="tab" data-ptab="hours" type="button" class="ribbon" style="--rib: #5b3f7a; --rib-dark: #2c1d3d"><span>Hours</span></button>
           <button role="tab" data-ptab="notes" type="button" class="ribbon" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button>
       </div>
       <div id="plannerBody" class="planner-body"></div>
@@ -289,6 +287,21 @@
       </section>
 
       <section>
+        <h3 class="rubric"><span class="initial">D</span>eep focus and meetings</h3>
+        <p class="line">
+          In deep focus, ring a soft bell every <input id="setBell" class="blank num" type="number" min="5" max="240" aria-label="Minutes between bells" /> minutes,
+          and remind me to rest at <input id="setLimit" class="blank num" type="number" min="10" max="240" aria-label="Minutes before the reminder to rest" /> minutes.
+        </p>
+        <p class="aside">When you stop, the rest is sized to the work: a minute for every five, from 5 to 30.</p>
+        <label class="switch"><input id="setMeetBreak" type="checkbox" /><span class="track"></span><span>Offer a break after a long meeting</span></label>
+        <p class="line">
+          A meeting is long after <input id="setMeetLong" class="blank num" type="number" min="5" max="240" aria-label="Minutes before a meeting counts as long" /> minutes,
+          and the break is <input id="setMeetRest" class="blank num" type="number" min="1" max="30" aria-label="Break after a long meeting, in minutes" /> minutes.
+        </p>
+        <p class="aside">In a meeting Old Possum makes no sound, your buddy keeps quiet, and anything that comes up waits until the meeting ends.</p>
+      </section>
+
+      <section>
         <h3 class="rubric"><span class="initial">P</span>rojects</h3>
         <p class="aside">The parts of your life you work on. They group your tasks and the tally of your hours.</p>
         <div id="catEditor" class="cat-editor"></div>
@@ -313,6 +326,18 @@
         <label class="switch"><input id="setSound" type="checkbox" /><span class="track"></span><span>Ring a bell when work or a rest ends</span></label>
         <p class="line"><label for="setVolume">How loud</label> <input id="setVolume" class="quill-range" type="range" min="0" max="1" step="0.05" /> <button id="testSound" class="link-btn" type="button">Ring it</button></p>
         <label class="switch"><input id="setNotify" type="checkbox" /><span class="track"></span><span>Also send a notice to the desktop (for ends and reminders)</span></label>
+        <div id="quietBox">
+          <label class="switch"><input id="setQuiet" type="checkbox" /><span class="track"></span><span>Quiet my Mac: turn on Do Not Disturb while I work</span></label>
+          <p class="line">
+            Do it <select id="setQuietWhen" class="blank" aria-label="When to quiet your Mac"><option value="all">for focus and meetings</option><option value="meetings">only for meetings</option></select>,
+            by running my shortcut <input id="setQuietOn" class="blank wide" type="text" maxlength="80" spellcheck="false" aria-label="Shortcut that turns Do Not Disturb on" />
+            and, afterwards, <input id="setQuietOff" class="blank wide" type="text" maxlength="80" spellcheck="false" aria-label="Shortcut that turns Do Not Disturb off" />.
+            <button id="checkQuiet" class="link-btn" type="button">Check they’re there</button>
+          </p>
+          <p id="quietNote" class="aside" aria-live="polite"></p>
+          <p class="aside">Apps can’t switch Do Not Disturb themselves, but your own shortcuts can. Make them once in the Shortcuts app: a new shortcut with the action <b>Set Focus</b>, set to turn <b>Do Not Disturb</b> on until turned off, named as above; and a second that turns it off. Do Not Disturb silences texts and other notifications, and their sounds. The whoosh Messages makes when you send a text is its own: turn it off in Messages, Settings, General, Play sound effects.</p>
+        </div>
+        <p id="quietWeb" class="aside" hidden>Quieting your Mac (Do Not Disturb during meetings and focus) works in the Old Possum Mac app. Here, Old Possum itself still keeps quiet in meetings.</p>
       </section>
 
       <section>
@@ -336,6 +361,7 @@
 
       <section>
         <h3 class="rubric"><span class="initial">Y</span>our records</h3>
+        <label class="switch"><input id="setTimesheet" type="checkbox" /><span class="track"></span><span>Keep a timesheet of my focus and meetings (the Hours page in the planner)</span></label>
         <p class="aside">Everything is kept in this browser. Make a copy to move it to another computer or browser.</p>
         <div class="row">
           <button id="exportData" class="btn btn-soft" type="button">Make a copy</button>
