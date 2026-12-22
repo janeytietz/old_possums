@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(files, forURLScheme: AppFiles.scheme)
         config.websiteDataStore = .default()
+        config.mediaTypesRequiringUserActionForPlayback = []   // bells ring on their own, without a click
         let content = WKUserContentController()
         content.add(WeakMessageHandler(self), name: "possum")
         let ai = OnDeviceSorter.status

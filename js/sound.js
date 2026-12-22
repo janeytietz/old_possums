@@ -2,34 +2,95 @@
 
 import { state } from './store.js';
 
-let ctx = null;
-let master = null;
+const AC = window.AudioContext || window.webkitAudioContext;
+const RINGS = 6000;            // longer than any sound here lasts
+const LEAD = 0.08;             // speakers that were asleep swallow the first moment
+const STALE = 30 * 60e3;
+const PATIENCE = window.possumMac ? 3000 : 800;   // headphones can be slow to wake
 
-function audio() {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.connect(ctx.destination);
+let ctx = null;                // the connection in use, while something is ringing
+let master = null;
+let warm = null;               // one opened by a click, for browsers that insist on it
+let warmAt = 0;
+let warmFirst = false;         // it was needed last time
+let opening = null;
+let quiet = 0;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Running, and really running: a connection can say "running" while its clock
+// stands still.
+async function started(a) {
+  if (a.state === 'closed') return false;
+  if (a.state !== 'running') a.resume().catch(() => {});   // not awaited: if refused, it may never answer
+  const from = a.currentTime;
+  const until = performance.now() + PATIENCE;
+  for (;;) {
+    if (a.state === 'running' && a.currentTime > from) return true;
+    if (performance.now() >= until) return false;
+    await wait(15);
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-  master.gain.value = state.sound.volume;
+}
+
+const shut = (a) => { if (a && a.state !== 'closed') a.close().catch(() => {}); };
+
+async function fresh() {
+  const a = new AC();
+  if (await started(a)) return a;
+  shut(a);
+  return null;
+}
+const woken = async () => (warm && await started(warm) ? warm : null);
+
+// Each sound gets a fresh connection, closed once it has died away. One kept
+// open for days can fall silent after a sleep, a call or a change of speakers,
+// and it stops the Mac from going to sleep.
+async function open() {
+  if (ctx && await started(ctx)) return ctx;
+  if (ctx !== warm) shut(ctx);
+  ctx = warmFirst ? await woken() || await fresh() : await fresh() || await woken();
+  if (!ctx) return null;
+  warmFirst = ctx === warm;
+  master = ctx.createGain();
+  master.connect(ctx.destination);
   return ctx;
 }
 
-// Browsers only allow audio after a user gesture; warm up on the first one.
-['pointerdown', 'keydown'].forEach((ev) =>
-  window.addEventListener(ev, () => audio(), { once: true, passive: true }),
-);
+function connect() {
+  if (!AC) return Promise.resolve(null);
+  clearTimeout(quiet);
+  opening ||= open().catch(() => null).finally(() => {
+    opening = null;
+    quiet = setTimeout(rest, RINGS);
+  });
+  return opening;
+}
+
+function rest() {
+  if (ctx === warm) warm?.suspend().catch(() => {});
+  else shut(ctx);
+  ctx = null;
+  master = null;
+}
+
+// Some browsers only allow sound that starts from a click. Open one then and
+// rest it; it can be woken later without another click.
+function warmUp() {
+  if (!AC || window.possumMac || ctx || opening || (warm && Date.now() - warmAt < STALE)) return;
+  shut(warm);
+  const a = new AC();
+  warm = a;
+  warmAt = Date.now();
+  started(a).then(() => { if (warm === a && ctx !== a && !opening) a.suspend().catch(() => {}); });
+}
+['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, warmUp, { passive: true }));
 
 const NOTE = (n) => 440 * 2 ** ((n - 69) / 12); // MIDI note → Hz
 
 // A mellow marimba-ish pluck: fundamental + quiet overtone, fast attack, soft decay.
 function pluck(midi, at, { dur = 0.9, gain = 0.22, type = 'sine' } = {}) {
-  const a = audio();
-  if (!a) return;
-  const t = a.currentTime + at;
+  const a = ctx;
+  const t = a.currentTime + LEAD + at;
   const out = a.createGain();
   out.gain.setValueAtTime(0.0001, t);
   out.gain.exponentialRampToValueAtTime(gain, t + 0.012);
@@ -52,9 +113,8 @@ function pluck(midi, at, { dur = 0.9, gain = 0.22, type = 'sine' } = {}) {
 }
 
 function glide(from, to, at, dur = 0.18, gain = 0.18) {
-  const a = audio();
-  if (!a) return;
-  const t = a.currentTime + at;
+  const a = ctx;
+  const t = a.currentTime + LEAD + at;
   const o = a.createOscillator();
   const g = a.createGain();
   o.type = 'sine';
@@ -94,11 +154,18 @@ const SOUNDS = {
 let hushed = false;
 export const hush = (on) => { hushed = !!on; };
 
-export function play(name) {
-  if (hushed || !state.sound.on || !SOUNDS[name]) return;
+/** Ring one. Resolves to whether it could be played. */
+export async function play(name) {
+  if (hushed || !state.sound.on || !SOUNDS[name]) return false;
+  const a = await connect();
+  if (!a || hushed) return false;
+  clearTimeout(quiet);
+  quiet = setTimeout(rest, RINGS);
   try {
+    master.gain.value = state.sound.volume;
     SOUNDS[name]();
+    return true;
   } catch {
-    /* audio unavailable */
+    return false;
   }
 }
