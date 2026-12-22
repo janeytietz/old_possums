@@ -40,7 +40,7 @@ window.possumWidget = {
     $('wSkip').hidden = !!(s.countsUp && s.fresh);
     // The task you're on, with a tick box: tick it and the next in this session takes its place.
     const onTask = s.phase === 'focus' && !!s.taskId;
-    $('wTask').textContent = s.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : s.phase === 'focus' ? s.task || (s.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
+    $('wTask').textContent = s.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : s.phase === 'focus' ? s.task || (s.running ? 'Focus time' : 'Ready') : 'Quill down. A break.';
     $('wTask').title = onTask ? s.task : ''; // the whole name on hover when it's cut short
     $('wDone').hidden = !onTask;
     $('wDone').checked = false;

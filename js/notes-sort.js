@@ -1,4 +1,4 @@
-// "Pour out your notes": sort a messy page into suggested tasks, here in the
+// The Notes page: sort a messy page into suggested tasks, here in the
 // browser (no AI, nothing leaves the page). Each line or sentence becomes a
 // suggestion: a task if it reads like one (starts with a doing word, says
 // "need to", or names a day), otherwise a stray thought that stays on the page.

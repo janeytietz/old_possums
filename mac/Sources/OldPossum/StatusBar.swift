@@ -173,9 +173,9 @@ final class StatusBar: NSObject, NSMenuDelegate {
     @objc private func addTask() {
         let alert = NSAlert()
         alert.messageText = "Add a task to this session"
-        alert.informativeText = "It goes at the end of the list. Drag it higher in the app if it comes first."
+        alert.informativeText = "It goes at the end of the list."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.placeholderString = "What will you do?"
+        field.placeholderString = "Task"
         alert.accessoryView = field
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")

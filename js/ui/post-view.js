@@ -1,10 +1,10 @@
 // The Post: the planner page where letters from a task inbox wait (js/inbox.js).
 //
-// Each letter says what, why (a line of context), when, and where it would be
-// filed: a blank you can change. Two choices only, Keep or Not for me; a
-// letter you don't decide on just waits, and after a few days it moves into
-// the fold so it stops counting. Soonest due first. Clearing the post earns
-// nothing: it's sorting, not work.
+// Each letter is one line: a short title, when it's due, and two choices, Keep
+// or Not for me. Open it for the rest: who asked and why, and where it would be
+// filed, a blank you can change. A letter you don't decide on just waits, and
+// after a few days it moves into the fold so it stops counting. Soonest due
+// first. Clearing the post earns nothing: it's sorting, not work.
 //
 // On a day the inbox sends tidings (things to know), they take the left page
 // and the letters move to the right: read the news, then decide. One edition a
@@ -12,13 +12,14 @@
 
 import { state } from '../store.js';
 import { el, dayKey } from '../util.js';
-import { projects, projectColor, projectName, dueLabel, addDays, taskById } from '../planner.js';
+import { projects, projectColor, projectName, dueNote, dueState, addDays, taskById } from '../planner.js';
 import {
   topLetters, stepsOf, sortLetters, fileUnder, setPick, keep, decline, keepAll, undo, decidedToday,
   feedLabel, isFresh, freshLetters, folderStatus, readFolder, tidingsToday, tidingToTask,
 } from '../inbox.js';
 import { MAX_TIDINGS } from '../inbox-merge.js';
 import { toast } from './toast.js';
+import { line, paragraphs } from './line.js';
 
 let foldOpen = false;
 
@@ -26,7 +27,6 @@ const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 export const words = (n) => WORDS[n] || String(n);
 const Cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n, one, many) => (n === 1 ? one : many);
-const lower = (s) => (/^(Due|Was|Today|Tomorrow|No) /.test(`${s} `) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /** "today at 7:41", "yesterday at 18:02", "on 16 Dec at 9:10" */
 export function when(ms) {
@@ -39,45 +39,41 @@ export function when(ms) {
   return `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
 }
 
-function dueText(due) {
-  if (!due) return { text: 'No date', soon: false };
-  const today = dayKey();
-  const label = dueLabel(due);
-  if (due < today) return { text: label === 'Yesterday' ? 'Was due yesterday' : `Was due ${label}`, soon: true };
-  if (label === 'Today' || label === 'Tomorrow') return { text: label, soon: true };
-  return { text: `Due ${label}`, soon: false };
-}
-
 // ── One letter ──────────────────────────────────────────────────────────────
 function letterRow(l) {
   const where = fileUnder(l);
   const steps = stepsOf(l.sourceId);
-  const due = dueText(l.due);
+  const guess = l.check && !l.pick;
   const options = projects().map((p) => el('option', { value: p.id, selected: !where.isNew && p.id === where.id }, p.name));
   if (where.isNew) options.push(el('option', { value: 'new', selected: true }, `a new project, ${where.name}`));
   const select = el('select', {
     class: 'blank', 'aria-label': `File “${l.title}” under`,
     onchange: (e) => setPick(l.sourceId, e.target.value),
   }, options);
-  return el('article', { class: 'letter' },
-    el('span', { class: 'p-initial', style: { background: where.isNew ? '#efe6d8' : projectColor(where.id) }, 'aria-hidden': 'true' }, (where.name[0] || '?').toUpperCase()),
-    el('div', { class: 'letter-body' },
-      el('p', { class: 'title' }, l.title),
-      l.notes ? el('p', { class: 'ctx' }, l.notes) : null,
-      steps.length ? el('p', { class: 'ctx' }, `With ${words(steps.length)} ${plural(steps.length, 'step', 'steps')}: ${steps.map((s) => s.title).join('; ')}`) : null,
-      el('p', { class: 'file' }, el('label', {}, 'File under ', select))),
-    el('p', { class: `due${due.soon ? '' : ' later'}` }, due.text),
-    l.check && !l.pick ? el('p', { class: 'manicule' }, el('span', { 'aria-hidden': 'true' }, '☞'), `Check the project. Your inbox wasn’t sure this belongs under ${where.name}.`) : null,
-    el('div', { class: 'acts' },
+  const initial = el('span', { class: 'p-initial', style: { background: where.isNew ? '#efe6d8' : projectColor(where.id) }, title: where.name, 'aria-label': where.name }, (where.name[0] || '?').toUpperCase());
+  return line({
+    key: `letter:${l.sourceId}`,
+    title: l.title,
+    lead: [initial],
+    mark: guess ? el('span', { class: 'hand-mark', title: 'Project is a guess', role: 'img', 'aria-label': 'Project is a guess' }, '☞') : null,
+    note: l.due ? dueNote(l) : '',
+    tone: !dueState(l) ? '' : l.due <= dayKey() ? 'late' : 'soon',
+    quick: [
       el('button', {
-        class: 'btn btn-soft', type: 'button',
+        class: 'btn btn-soft', type: 'button', 'aria-label': `Keep “${l.title}”`,
         onclick: () => {
           const t = taskById(keep(l.sourceId));
-          if (t) toast(`Kept. It’s in your planner, under ${projectName(t.projectId)}.`, { timeout: 3500 });
+          if (t) toast(`Kept, under ${projectName(t.projectId)}.`, { timeout: 3500 });
         },
       }, 'Keep'),
-      el('button', { class: 'link-btn', type: 'button', onclick: () => decline(l.sourceId) }, 'Not for me')),
-  );
+      el('button', { class: 'link-btn', type: 'button', 'aria-label': `Not for me: “${l.title}”`, onclick: () => decline(l.sourceId) }, 'Not for me'),
+    ],
+    more: [
+      paragraphs(l.notes),
+      steps.length ? el('p', {}, `${Cap(words(steps.length))} ${plural(steps.length, 'step', 'steps')}: ${steps.map((s) => s.title).join('; ')}`) : null,
+      el('p', { class: 'file' }, el('label', {}, 'File under ', select), guess ? el('span', { class: 'guess' }, ' ☞ a guess') : null),
+    ],
+  });
 }
 
 // ── The day's tidings ───────────────────────────────────────────────────────
@@ -92,12 +88,12 @@ function tidingRow(ed, t) {
       t.from ? el('span', { class: 'from' }, t.from) : null,
       t.link ? el('a', { class: 'link-btn', href: t.link, target: '_blank', rel: 'noopener noreferrer' }, 'Read it') : null,
       made
-        ? el('span', { class: 'made-note' }, 'Made a task.')
+        ? el('span', { class: 'made-note' }, 'Made a task')
         : el('button', {
           class: 'link-btn make', type: 'button', 'aria-label': `Make “${t.text}” a task`,
           onclick: () => {
             const task = taskById(tidingToTask(ed.key, t.id));
-            if (task) toast(`It’s a task now, under ${projectName(task.projectId)}.`, { timeout: 3500 });
+            if (task) toast(`Task made, under ${projectName(task.projectId)}.`, { timeout: 3500 });
           },
         }, 'Make it a task')));
 }
@@ -114,13 +110,13 @@ function renderTidings(editions) {
       el('h2', { class: 'name' }, el('span', { class: 'initial' }, 'T'), 'idings'),
       el('p', { class: 'edition' }, `${date}, from ${names.join(' and ')}`)),
     onBreak
-      ? el('p', { class: 'the-end' }, 'The news will keep until your break is over.')
+      ? el('p', { class: 'the-end' }, 'Back after your break')
       : [
         happening.length ? el('h3', { class: 't-section' }, 'Happening') : null,
         ...happening.map(([ed, t]) => tidingRow(ed, t)),
         worth.length ? el('h3', { class: 't-section' }, 'Worth a look') : null,
         ...worth.map(([ed, t]) => tidingRow(ed, t)),
-        el('p', { class: 'the-end' }, el('span', { class: 'leaf-mark', 'aria-hidden': 'true' }, '❧'), 'That’s the news. Back to your own work.'),
+        el('p', { class: 'the-end' }, el('span', { class: 'leaf-mark', 'aria-hidden': 'true' }, '❧'), 'Finis'),
       ]);
 }
 
@@ -148,16 +144,15 @@ export function renderPost({ rerender, openSettings }) {
         class: 'btn btn-main', type: 'button',
         onclick: () => {
           const n = keepAll(fresh);
-          toast(`Kept ${words(n)}. They’re in your planner.`, { timeout: 3500 });
+          toast(`Kept ${words(n)}.`, { timeout: 3500 });
         },
-      }, `Keep all ${words(fresh.length)}`),
-      el('span', { class: 'aside' }, 'or go through them one by one')) : null,
+      }, `Keep all ${words(fresh.length)}`)) : null,
     fresh.length
       ? el('div', { class: 'letters' }, fresh.map((l) => letterRow(l)))
-      : el('p', { class: 'empty' }, older.length ? 'Nothing new. The older letters are still in the fold.' : 'No letters. The messenger will be back tomorrow.'),
+      : el('p', { class: 'empty' }, older.length ? 'No new letters.' : 'No letters.'),
     older.length ? el('div', { class: 'fold' },
       el('b', {}, `${Cap(words(older.length))} older ${plural(older.length, 'letter', 'letters')}`),
-      el('span', { class: 'aside' }, `still waiting, since ${new Date(Math.min(...older.map((l) => l.arrived))).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`),
+      el('span', { class: 'aside' }, `since ${new Date(Math.min(...older.map((l) => l.arrived))).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`),
       el('button', { class: 'link-btn', type: 'button', onclick: () => { foldOpen = !foldOpen; rerender(); } }, foldOpen ? 'Close the fold' : 'Open the fold')) : null,
     older.length && foldOpen ? el('div', { class: 'letters' }, older.map((l) => letterRow(l))) : null,
   ];
@@ -168,15 +163,15 @@ export function renderPost({ rerender, openSettings }) {
     decided.length
       ? el('ul', { class: 'kept' }, decided.map((d) => el('li', {},
         d.outcome === 'kept'
-          ? [el('span', {}, d.title), el('span', { class: 'where' }, `to ${projectName(d.projectId)}${d.due ? `, ${lower(dueText(d.due).text)}` : ''}`)]
+          ? [el('span', {}, d.title), el('span', { class: 'where' }, `to ${projectName(d.projectId)}${d.due ? `, ${dueNote(d)}` : ''}`)]
           : [el('span', { class: 'struck' }, d.title), el('span', { class: 'where' }, 'not for you')],
         el('button', { class: 'link-btn', type: 'button', onclick: () => undo(d.id) }, 'Undo'))))
-      : el('p', { class: 'aside' }, 'Nothing yet. What you keep goes straight into your planner, and you can undo it here today.'),
+      : el('p', { class: 'aside' }, 'Nothing yet.'),
     el('div', { class: 'source' },
       el('h3', {}, 'Where letters come from'),
       feeds.length ? feeds.flatMap(feedLines) : el('p', { class: 'aside' }, 'No task inbox yet.'),
       folderLine(),
-      el('p', { class: 'aside' }, 'Change it in ', el('button', { class: 'link-btn', type: 'button', onclick: openSettings }, 'Settings, Your records'), '.')),
+      el('p', { class: 'aside' }, el('button', { class: 'link-btn', type: 'button', onclick: openSettings }, 'Change in Settings'))),
   ];
 
   // With tidings: know on the left, act on the right. Without: as before.
@@ -195,10 +190,10 @@ function feedLines(f) {
   const bits = [];
   bits.push(f.added ? `${Cap(words(f.added))} new` : 'Nothing new');
   if (f.ticked) bits.push(`${words(f.ticked)} ticked off`);
-  if (f.left) bits.push(`${words(f.left)} finished before you got to ${plural(f.left, 'it', 'them')}`);
-  const how = f.source === 'folder' ? `Read from the folder “${f.place}”, ${when(f.readAt)}.`
-    : f.source === 'mac' ? `From the folder the Mac app watches, “${f.place}”, ${when(f.readAt)}.`
-      : `Brought in by hand ${when(f.readAt)}.`;
+  if (f.left) bits.push(`${words(f.left)} already finished`);
+  const how = f.source === 'folder' ? `Read from “${f.place}”, ${when(f.readAt)}.`
+    : f.source === 'mac' ? `Read from “${f.place}”, ${when(f.readAt)}.`
+      : `Added by hand ${when(f.readAt)}.`;
   return [
     el('p', {}, `${feedLabel(f)}, written ${when(f.generatedAt)}. ${bits.join(', ')}.`),
     el('p', { class: 'aside' }, how),
@@ -211,10 +206,10 @@ export function folderLine() {
   const s = folderStatus();
   if (!name || !s || s === 'ok') return null;
   if (s === 'needs-ok') {
-    return el('p', { class: 'aside' }, `Your browser wants your OK before Old Possum reads “${name}” again. `,
-      el('button', { class: 'link-btn', type: 'button', onclick: () => readFolder({ ask: true }) }, 'Let it read the folder'));
+    return el('p', { class: 'aside' }, `Your browser needs your OK to read “${name}” again. `,
+      el('button', { class: 'link-btn', type: 'button', onclick: () => readFolder({ ask: true }) }, 'Allow'));
   }
-  if (s === 'missing') return el('p', { class: 'aside' }, `Old Possum can’t find the folder “${name}”. Choose it again in Settings, Your records.`);
+  if (s === 'missing') return el('p', { class: 'aside' }, `The folder “${name}” can’t be found. Choose it again in Settings.`);
   return el('p', { class: 'aside' }, `No task inbox files in “${name}” yet. They end in _possum_inbox.json.`);
 }
 

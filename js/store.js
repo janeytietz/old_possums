@@ -208,14 +208,18 @@ function upgradeTasks(s) {
   s.categories.forEach((c, i) => { c.color ??= PROJECT_COLORS[i % PROJECT_COLORS.length]; });
   if (!s.categories.some((c) => c.id === s.category)) s.category = s.categories[0]?.id || '';
   const now = Date.now();
-  s.tasks = (s.tasks || []).map((t, i) => (t.title !== undefined ? t : {
+  // Tasks saved before planned days and waiting: every date they had stays their deadline.
+  s.tasks = (s.tasks || []).map((t, i) => (t.title !== undefined ? { planned: '', waitingOn: '', checkBack: '', ...t } : {
     id: t.id || uid(),
     title: String(t.text || 'Untitled'),
     notes: '',
     projectId: '',
     parentId: '',
     status: t.done ? 'done' : 'todo',
+    planned: '',
     due: '',
+    waitingOn: '',
+    checkBack: '',
     remindAt: '',
     repeat: '',
     tags: [],
@@ -371,6 +375,7 @@ export function importData(json) {
   const next = merge(defaults(), data);
   if (!Array.isArray(data.planner?.pages)) next.planner.pages = [...CHOOSABLE_PAGES];
   checkUnlocks(next);
+  upgradeTasks(next);
   delete next.app;
   delete next.exported;
   next.run = state.run; // keep whatever the timer is doing right now

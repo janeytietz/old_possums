@@ -1,7 +1,7 @@
 // The hungry pig: a pig-faced tub at the edge of the desk (a nod to Porky the
 // Litter Eater, drawn our own way). It does two jobs:
 //   - while you focus, you feed it stray thoughts; when the session's over it
-//     puts them on your Notes page ("Pour out your notes"), to sort with the rest;
+//     puts them on your Notes page to sort with the rest;
 //   - it eats finished tasks as they go to the archive (planner.js archiveOld),
 //     or straight away if you drop a finished task on it in the planner.
 

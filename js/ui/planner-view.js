@@ -3,14 +3,18 @@
 // (a column per day, drag tasks between them), Board, Month, Projects, Archive,
 // Tally, Hours, Notes and the Post, plus the task editor. Which pages show is
 // yours to choose (js/pages.js).
+//
+// Today, Week and Columns are about the day you planned: dragging there never
+// touches a deadline. Month is about deadlines. Red ink is for deadlines only.
 
 import { state, update, on } from '../store.js';
 import { $, $$, el, dayKey, cleanText } from '../util.js';
 import {
   STATUSES, FOLLOW, REPEATS, projects, projectById, projectName, projectColor, taskById, live, childrenOf,
-  sortTasks, filtered, addDays, dueState, dueLabel, addTask, editTask, setStatus, removeTask, restoreTasks,
-  addToSession, addProject,
+  sortTasks, filtered, addDays, dueState, dueLabel, dueNote, dayWord, dayOf, unplanned, todayPages,
+  addTask, editTask, setStatus, tick, heardBack, waitLonger, removeTask, restoreTasks, addToSession, addProject,
 } from '../planner.js';
+import { line, paragraphs } from './line.js';
 import { renderStats } from './stats.js';
 import { renderHours } from './hours-view.js';
 import { renderPost } from './post-view.js';
@@ -29,12 +33,15 @@ let archiveQuery = '';
 let suggestions = null; // from sorting, until you sort again
 let sortedBy = '';       // 'mac', 'claude' or 'here'
 let busy = '';           // 'mac' or 'claude' while sorting
+let weekDue = false;     // Today: the rest of the week's deadlines, shown or not
+let allUnplanned = false; // Week: every unplanned task, or the first few
 
 export function initPlanner({ onFinished } = {}) {
   const root = $('#planner');
   const body = $('#plannerBody');
   const dlg = $('#taskDialog');
   let editingId = null;
+  let ownEdit = false; // a change made on the task page itself
 
   // A page you've tucked away opens as Today instead.
   const tab = () => (pageShown(state.planner.tab) ? state.planner.tab : 'today');
@@ -56,7 +63,7 @@ export function initPlanner({ onFinished } = {}) {
   $$('[data-ptab]').forEach((b) => b.addEventListener('click', () => { openProject = null; setTab(b.dataset.ptab); }));
   $('#newTask').addEventListener('click', () => {
     const pid = state.planner.project !== 'all' ? state.planner.project : openProject || state.category;
-    const t = addTask({ title: 'New task', projectId: pid || '' });
+    const t = addTask({ title: 'New task', projectId: pid || '', planned: tab() === 'today' ? dayKey() : '' });
     edit(t.id, { select: true });
   });
   $('#plannerProject').addEventListener('change', (e) => update('planner', (s) => { s.planner.project = e.target.value; }));
@@ -108,7 +115,7 @@ export function initPlanner({ onFinished } = {}) {
     const openSettings = () => { $('#settingsBtn').click(); $('#inboxBox')?.scrollIntoView({ block: 'center' }); };
     const views = { today, week, columns, board, projects: projectsView, calendar, archive, progress, notes, hours: () => renderHours(render), post: () => renderPost({ rerender: render, openSettings }) };
     // Pages without their own heading row get one, under the ribbons.
-    const TITLES = { board: 'The board', projects: 'Projects', archive: 'The archive', progress: 'The tally', notes: 'Pour out your notes' };
+    const TITLES = { board: 'The board', projects: 'Projects', archive: 'The archive', progress: 'The tally', notes: 'Notes' };
     const page = (views[tab()] || board)();
     const titled = TITLES[tab()] && !(tab() === 'projects' && openProject);
     body.replaceChildren(...(titled ? [el('div', { class: 'nav-row' }, el('h3', { class: 'page-title' }, TITLES[tab()])), page] : [page]));
@@ -116,22 +123,8 @@ export function initPlanner({ onFinished } = {}) {
 
   // ── Bits ──
   function finish(id, done) {
-    const titles = setStatus(id, done ? 'done' : 'todo');
+    const titles = tick(id, done);
     if (titles.length) onFinished?.(titles);
-  }
-
-  function chips(t) {
-    const out = [];
-    if (t.projectId) out.push(el('span', { class: 'tag', style: { background: projectColor(t.projectId), borderColor: 'transparent', color: '#4a3628' } }, projectName(t.projectId)));
-    if (t.due) out.push(el('span', { class: `tag ${dueState(t)}` }, dueLabel(t.due)));
-    if (t.remindAt) out.push(el('span', { class: 'tag' }, `Reminder ${t.remindAt.slice(11, 16)}`));
-    if (t.repeat) out.push(el('span', { class: 'tag' }, REPEATS[t.repeat]));
-    if (t.tags.includes(FOLLOW)) out.push(el('span', { class: 'tag follow' }, t.followUpOn ? `Follow up ${dueLabel(t.followUpOn)}` : 'Follow up'));
-    t.tags.filter((x) => x !== FOLLOW).forEach((x) => out.push(el('span', { class: 'tag' }, `#${x}`)));
-    const kids = childrenOf(t.id);
-    if (kids.length) out.push(el('span', { class: 'tag' }, `${kids.filter((k) => k.status === 'done').length} of ${kids.length} steps`));
-    if (t.parentId && taskById(t.parentId)) out.push(el('span', { class: 'tag' }, `Part of ${taskById(t.parentId).title}`));
-    return out.length ? el('div', { class: 'meta' }, out) : null;
   }
 
   function checkbox(t) {
@@ -148,27 +141,115 @@ export function initPlanner({ onFinished } = {}) {
     const name = projectName(t.projectId);
     return el('span', { class: 'p-initial', style: { background: projectColor(t.projectId) }, title: name, 'aria-label': name }, (name[0] || '?').toUpperCase());
   }
+  const blankInitial = () => el('span', { class: 'p-initial blank-initial', 'aria-hidden': 'true' });
 
-  function card(t) {
-    const late = t.status !== 'done' && t.due && t.due < dayKey();
-    const c = el('div', { class: `card${t.status === 'done' ? ' is-done' : ''}${late ? ' is-late' : ''}`, draggable: 'true', dataset: { id: t.id }, tabindex: '0', role: 'button', 'aria-label': t.title },
-      el('div', { class: 't' }, checkbox(t), initial(t), el('span', {}, t.title)), chips(t));
-    c.addEventListener('click', () => edit(t.id));
-    c.addEventListener('keydown', (e) => { if (e.key === 'Enter') edit(t.id); });
-    c.addEventListener('dragstart', (e) => { c.classList.add('dragging'); root.classList.add('dragging'); e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; });
-    c.addEventListener('dragend', () => { c.classList.remove('dragging'); root.classList.remove('dragging'); });
-    return c;
+  const Cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const waitingText = (t) => (t.waitingOn ? `waiting on ${t.waitingOn}` : 'waiting');
+  // Red for today or past, ochre for tomorrow. Only deadlines are coloured.
+  const tone = (t) => (!dueState(t) ? '' : t.due <= dayKey() ? 'late' : 'soon');
+  const steps = (t) => {
+    const kids = childrenOf(t.id);
+    return kids.length ? `${kids.filter((k) => k.status === 'done').length} of ${kids.length} ${kids.length === 1 ? 'step' : 'steps'}` : '';
+  };
+
+  // Pick a task up by any of its lines or cards, to drop on a day, a column or the pig.
+  function draggable(node, t) {
+    node.draggable = true;
+    node.dataset.id = t.id;
+    node.addEventListener('dragstart', (e) => {
+      node.classList.add('dragging');
+      root.classList.add('dragging');
+      e.dataTransfer.setData('text/plain', t.id);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    node.addEventListener('dragend', () => { node.classList.remove('dragging'); root.classList.remove('dragging'); });
+    return node;
+  }
+  function opensTask(node, t) {
+    node.addEventListener('click', () => edit(t.id));
+    node.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === node) edit(t.id); });
+    return draggable(node, t);
   }
 
-  function row(t, { session = true } = {}) {
-    const r = el('div', { class: `row-task${t.status === 'done' ? ' is-done' : ''}`, tabindex: '0', role: 'button' },
-      checkbox(t), el('span', { class: 'title' }, t.title), chips(t),
-      session && t.status !== 'done' && !state.session.taskIds.includes(t.id)
-        ? el('button', { class: 's-add', type: 'button', title: 'Add to this session', onclick: (e) => { e.stopPropagation(); addToSession(t.id); toast(`Added to this session: ${t.title}`, { timeout: 2200 }); } }, 'Add to session')
-        : null);
-    r.addEventListener('click', () => edit(t.id));
-    r.addEventListener('keydown', (e) => { if (e.key === 'Enter') edit(t.id); });
-    return r;
+  // A card says only when, or who it's waiting on. The rest is on the task page.
+  function cardNote(t, day) {
+    if (t.status === 'done') return '';
+    const when = t.status === 'waiting'
+      ? [t.waitingOn, t.checkBack && `check back ${dayWord(t.checkBack)}`]
+      : [day && t.planned && (t.planned < dayKey() ? `planned ${dayWord(t.planned)}` : dayWord(t.planned))];
+    return Cap([...when, dueNote(t), steps(t)].filter(Boolean).join(', '));
+  }
+  function card(t, { day = true } = {}) {
+    const late = t.status !== 'done' && t.due && t.due < dayKey();
+    const note = cardNote(t, day);
+    return opensTask(el('div', { class: `card${t.status === 'done' ? ' is-done' : ''}${late ? ' is-late' : ''}`, tabindex: '0', role: 'button', 'aria-label': t.title },
+      el('div', { class: 't' }, checkbox(t), initial(t), el('span', {}, t.title)),
+      note ? el('p', { class: 'why' }, note) : null), t);
+  }
+
+  // Change something about a task that takes it off this page, with a way back.
+  function change(t, patch, said) {
+    const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k]]));
+    editTask(t.id, patch);
+    toast(`${t.title}: ${said}`, { action: 'Undo', onAction: () => editTask(t.id, before), timeout: 4500 });
+  }
+
+  // The things you can do from a line. `Another day` turns into a date to fill in.
+  const link = (label, onclick) => el('button', { class: 'link-btn', type: 'button', onclick }, label);
+  function anotherDay(t) {
+    const input = el('input', {
+      type: 'date', class: 'blank', min: dayKey(), value: t.planned, hidden: true, 'aria-label': `Plan ${t.title} for`,
+      onchange: () => { if (input.value && input.validity.valid) change(t, { planned: input.value }, `planned for ${dayWord(input.value)}.`); },
+    });
+    const button = link('Another day', () => {
+      button.hidden = true;
+      input.hidden = false;
+      input.focus();
+      try { input.showPicker(); } catch { /* typing works too */ }
+    });
+    return el('span', { class: 'another-day' }, button, input);
+  }
+  const acts = {
+    session: (t) => (t.status === 'done' || state.session.taskIds.includes(t.id) ? null
+      : el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { addToSession(t.id); toast(`Added to this session: ${t.title}`, { timeout: 2200 }); } }, 'Add to session')),
+    today: (t) => link('Add to today', () => editTask(t.id, { planned: dayKey() })),
+    waiting: (t) => link('Waiting', () => moveTo(t.id, 'waiting')),
+    anotherDay,
+    noDate: (t) => link('No date', () => change(t, { planned: '' }, 'no planned day.')),
+    heardBack: (t) => link('Heard back', () => heardBack(t.id)),
+    notYet: (t) => link('Not yet', () => {
+      const before = t.checkBack;
+      waitLonger(t.id);
+      toast(`${t.title}: check back ${dayWord(t.checkBack)}.`, { action: 'Undo', onAction: () => editTask(t.id, { checkBack: before }), timeout: 4500 });
+    }),
+    edit: (t) => link('Edit', () => edit(t.id)),
+  };
+
+  // Under a line: the notes, then anything else worth knowing, then what you can do.
+  function details(t, names) {
+    const parent = t.parentId && taskById(t.parentId);
+    const facts = [
+      steps(t),
+      parent && `part of ${parent.title}`,
+      t.repeat && REPEATS[t.repeat].toLowerCase(),
+      t.remindAt && t.status !== 'done' && `reminder ${dayWord(t.remindAt.slice(0, 10))} at ${t.remindAt.slice(11, 16)}`,
+      ...t.tags.filter((x) => x !== FOLLOW).map((x) => `#${x}`),
+    ].filter(Boolean);
+    return [
+      ...paragraphs(t.notes),
+      facts.length ? el('p', { class: 'facts' }, Cap(facts.join(', '))) : null,
+      el('div', { class: 'acts' }, names.map((n) => acts[n](t))),
+    ];
+  }
+  function taskLine(t, { check = true, quick = [], more = ['edit'], note = dueNote(t) } = {}) {
+    const l = line({
+      key: t.id, title: t.title, done: t.status === 'done',
+      lead: [check ? checkbox(t) : null, initial(t) || blankInitial()],
+      note, tone: tone(t),
+      quick: quick.map((n) => acts[n](t)),
+      more: details(t, more),
+    });
+    return draggable(l, t);
   }
 
   function dropZone(node, onDrop) {
@@ -197,24 +278,41 @@ export function initPlanner({ onFinished } = {}) {
     return form;
   }
 
+  const group = (title, lines) => (lines.length ? [el('h4', { class: 'group' }, title), ...lines] : []);
   const projectFields = () => (state.planner.project && state.planner.project !== 'all' ? { projectId: state.planner.project } : {});
 
   // ── Views ──
+  // Today: what you planned on the left. On the right, what hasn't got a day and
+  // might need one: deadlines, people to check back with, and what's left over.
   function today() {
-    const all = filtered().filter((t) => t.status !== 'done' || t.doneAt > Date.now() - 86400000);
     const k = dayKey();
-    const soon = addDays(k, 7);
-    const overdue = all.filter((t) => t.status !== 'done' && t.due && t.due < k);
-    const dueToday = all.filter((t) => t.due === k);
-    const doing = all.filter((t) => t.status === 'doing' && t.due !== k && !(t.due && t.due < k));
-    const coming = all.filter((t) => t.status !== 'done' && t.due > k && t.due <= soon).sort((a, b) => a.due.localeCompare(b.due));
-    const section = (title, list) => (list.length ? [el('h3', {}, title), ...list.map((t) => row(t))] : []);
-    const wrap = el('div', { class: 'list' },
-      el('div', { class: 'nav-row' }, el('h3', {}, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))),
-      addLine('Add a task for today', () => ({ due: k, ...projectFields() })),
-      ...section('Overdue', overdue), ...section('Today', dueToday), ...section('Doing', doing), ...section('Coming up this week', coming));
-    if (!overdue.length && !dueToday.length && !doing.length && !coming.length) wrap.append(el('p', { class: 'empty' }, 'Nothing due today. Add a task above, or plan your week.'));
-    return wrap;
+    const p = todayPages(filtered(), k);
+    const left = p.planned.map((t) => taskLine(t, {
+      note: t.status === 'waiting' ? [waitingText(t), dueNote(t)].filter(Boolean).join(', ') : dueNote(t),
+      more: t.status === 'done' ? ['edit'] : t.status === 'waiting' ? ['heardBack', 'anotherDay', 'edit'] : ['session', 'waiting', 'anotherDay', 'edit'],
+    }));
+    const due = (t) => (t.status === 'waiting'
+      ? taskLine(t, { check: false, quick: ['heardBack'], more: ['edit'], note: `${waitingText(t)}, ${dueNote(t)}` })
+      : taskLine(t, { check: false, quick: ['today'], more: ['anotherDay', 'waiting', 'edit'], note: t.planned > k ? `${dueNote(t)}, planned ${dayWord(t.planned)}` : dueNote(t) }));
+    const back = (t) => taskLine(t, { check: false, quick: ['heardBack'], more: ['notYet', 'edit'], note: [waitingText(t), dueNote(t)].filter(Boolean).join(', ') });
+    const earlier = (t) => taskLine(t, { check: false, quick: ['today'], more: ['anotherDay', 'noDate', 'waiting', 'edit'] });
+    const allYesterday = p.earlier.every((t) => t.planned === addDays(k, -1));
+    const right = [
+      ...group('Due', p.due.map(due)),
+      ...group('Check back', p.back.map(back)),
+      ...group(allYesterday ? 'From yesterday' : 'From earlier', p.earlier.map(earlier)),
+      ...group('Doing', p.doing.map(earlier)),
+      ...(weekDue ? group('Due this week', p.week.map(due)) : []),
+    ];
+    return el('div', { class: 'spread today-spread' },
+      dropZone(el('section', { class: 'spread-left', 'aria-label': 'Planned for today' },
+        el('div', { class: 'nav-row' }, el('h3', {}, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))),
+        ...(left.length ? group('Planned', left) : [el('p', { class: 'empty' }, 'Nothing planned yet.')]),
+        addLine('Add a task', () => ({ planned: k, ...projectFields() }))), (id) => editTask(id, { planned: k })),
+      el('section', { class: 'spread-right', 'aria-label': 'Unplanned' },
+        el('h3', {}, 'Unplanned'),
+        ...(right.length ? right : [el('p', { class: 'empty' }, 'Nothing due or left over.')]),
+        p.week.length ? el('p', { class: 'aside' }, link(weekDue ? 'Show less' : `${p.week.length} ${right.length ? 'more ' : ''}due this week`, () => { weekDue = !weekDue; render(); })) : null));
   }
 
   function startOfWeek(offset) {
@@ -245,97 +343,111 @@ export function initPlanner({ onFinished } = {}) {
       weekOffset ? el('button', { class: 'link-btn', type: 'button', onclick: () => { weekOffset = 0; render(); } }, 'Back to this week') : null);
   }
 
+  // A deadline, on the day it falls: said on the day unless that's when it's planned.
+  const fallsOn = (list, d) => sortTasks(list.filter((t) => t.due === d && t.status !== 'done' && t.planned !== d));
+  function fallsDue(t) {
+    const plan = t.status === 'waiting' ? waitingText(t) : t.planned ? `planned ${dayWord(t.planned)}` : 'unplanned';
+    return opensTask(el('span', { class: 'falls-due', tabindex: '0', role: 'button' }, t.due < dayKey() ? 'Was due: ' : 'Due: ', el('b', {}, t.title), `, ${plan}`), t);
+  }
+  // The open ones first, then what's finished.
+  const plannedOn = (list, d) => sortTasks(list.filter((t) => dayOf(t) === d)).sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  const dayCount = (list, days) => {
+    const n = days.flatMap((d) => plannedOn(list, d)).length;
+    const due = days.flatMap((d) => fallsOn(list, d)).length;
+    return [n || !due ? countLine(n) : '', due ? `${due} due` : ''].filter(Boolean).join(', ');
+  };
+
+  function entry(t) {
+    return opensTask(el('span', { class: `entry${t.status === 'done' ? ' is-done' : ''}`, tabindex: '0', role: 'button' },
+      checkbox(t), initial(t), el('span', { class: 'title' }, t.title),
+      dueNote(t) ? el('span', { class: `due-note ${tone(t)}` }, dueNote(t)) : null), t);
+  }
+
   // Week: the spread. Days down the left page, notes for the week on the right.
   function week() {
     const days = weekDays();
     const all = filtered();
     const k = dayKey();
-    const entry = (t) => {
-      const late = t.status !== 'done' && t.due < k;
-      const e = el('span', { class: `entry${t.status === 'done' ? ' is-done' : ''}${late ? ' is-late' : ''}`, tabindex: '0', role: 'button' }, checkbox(t), initial(t), el('span', { class: 'title' }, t.title));
-      e.addEventListener('click', () => edit(t.id));
-      e.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') edit(t.id); });
-      return e;
-    };
-    const dayRow = (d) => {
-      const list = sortTasks(all.filter((t) => t.due === d));
-      const late = d < k && list.some((t) => t.status !== 'done');
-      return dropZone(el('div', { class: `spread-row${d === k ? ' today' : ''}${late ? ' late' : ''}`, role: 'group', 'aria-label': dayLong(d) },
-        el('p', { class: 'date' }, el('span', { class: 'num' }, fmtDay(d, { day: 'numeric' })), ' ', el('span', { class: 'wd' }, fmtDay(d, { weekday: 'short' }).toUpperCase())),
-        el('div', { class: 'entries' }, ...list.map(entry), addLine(`Add to ${fmtDay(d, { weekday: 'long' })}`, () => ({ due: d, ...projectFields() })))), (id) => editTask(id, { due: d }));
-    };
+    const dayRow = (d) => dropZone(el('div', { class: `spread-row${d === k ? ' today' : ''}`, role: 'group', 'aria-label': dayLong(d) },
+      el('p', { class: 'date' }, el('span', { class: 'num' }, fmtDay(d, { day: 'numeric' })), ' ', el('span', { class: 'wd' }, fmtDay(d, { weekday: 'short' }).toUpperCase())),
+      el('div', { class: 'entries' }, ...fallsOn(all, d).map(fallsDue), ...plannedOn(all, d).map(entry),
+        addLine(`Add to ${fmtDay(d, { weekday: 'long' })}`, () => ({ planned: d, ...projectFields() })))), (id) => editTask(id, { planned: d }));
     const weekend = state.planner.weekend
-      ? [dayRow(days[5]), dayRow(days[6]), el('button', { class: 'link-btn fold', type: 'button', onclick: () => setWeekend(false) }, 'Fold the weekend away')]
-      : [el('button', { class: 'weekend-fold', type: 'button', onclick: () => setWeekend(true), 'aria-label': `Show ${dayLong(days[5])} and ${dayLong(days[6])}` },
-          el('span', { class: 'num' }, `${fmtDay(days[5], { day: 'numeric' })}, ${fmtDay(days[6], { day: 'numeric' })}`), el('span', {}, 'The weekend, folded away'),
-          el('span', { class: 'count' }, countLine(all.filter((t) => t.due === days[5] || t.due === days[6]).length)))];
+      ? [dayRow(days[5]), dayRow(days[6]), el('button', { class: 'link-btn fold-weekend', type: 'button', onclick: () => setWeekend(false) }, 'Close the weekend')]
+      : [dropZone(el('button', { class: 'weekend-fold', type: 'button', onclick: () => setWeekend(true), 'aria-label': `Show ${dayLong(days[5])} and ${dayLong(days[6])}` },
+          el('span', { class: 'num' }, `${fmtDay(days[5], { day: 'numeric' })}, ${fmtDay(days[6], { day: 'numeric' })}`), el('span', {}, 'Weekend'),
+          el('span', { class: 'count' }, dayCount(all, [days[5], days[6]]))), (id) => { editTask(id, { planned: days[5] }); setWeekend(true); })];
     const notesKey = days[0];
-    const notesBox = el('textarea', { class: 'grid-paper', rows: '14', placeholder: 'Notes for the week: things to remember, ideas, what to chase…', 'aria-label': 'Notes for the week' });
+    const notesBox = el('textarea', { class: 'grid-paper', rows: '10', 'aria-label': 'Notes for the week' });
     notesBox.value = state.planner.weekNotes?.[notesKey] || '';
     notesBox.addEventListener('input', () => update('weekNotes', (s) => { s.planner.weekNotes = { ...(s.planner.weekNotes || {}), [notesKey]: notesBox.value }; }));
-    const undated = sortTasks(all.filter((t) => !t.due && t.status !== 'done')).slice(0, 6);
+    // Already on the left page if it's due this week.
+    const loose = sortTasks(all.filter((t) => unplanned(t) && !days.includes(t.due))).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const shown = allUnplanned ? loose : loose.slice(0, 8);
     return el('div', { class: 'spread' },
       el('section', { class: 'spread-left', 'aria-label': 'The week' }, weekNav(days), ...days.slice(0, 5).map(dayRow), ...weekend),
       el('section', { class: 'spread-right', 'aria-label': 'Notes for the week' },
         el('h3', {}, 'Notes for the week'), notesBox,
-        undated.length ? el('div', { class: 'undated' }, el('p', { class: 'small-caps' }, 'No date yet'), ...undated.map((t) => el('p', { class: 'u-item' }, initial(t), t.title)), el('p', { class: 'hint' }, 'Open Columns to drag them onto a day.')) : null));
+        loose.length ? dropZone(el('div', { class: 'loose', role: 'group', 'aria-label': 'Unplanned' },
+          el('h3', {}, 'Unplanned'), ...shown.map(entry),
+          loose.length > 8 ? el('p', { class: 'aside' }, link(allUnplanned ? 'Show less' : `${loose.length - 8} more`, () => { allUnplanned = !allUnplanned; render(); })) : null),
+        (id) => editTask(id, { planned: '' })) : null));
   }
 
   const countLine = (n) => (n === 1 ? '1 task' : `${n} tasks`);
 
-  // Columns: a column per day; drag a task to another day. No date comes first,
+  // Columns: a column per day; drag a task to another day. Unplanned comes first,
   // today has the gold frame, and the weekend folds away until you need it.
   function columns() {
     const days = weekDays();
     const all = filtered();
     const k = dayKey();
     const col = (d) => {
-      const list = sortTasks(all.filter((t) => t.due === d));
+      const list = plannedOn(all, d);
       const open = list.filter((t) => t.status !== 'done');
       const past = d < k;
-      const foot = !list.length ? 'Free' : past && open.length ? `${open.length} still to do` : !open.length ? 'All done' : countLine(open.length);
-      return dropZone(el('section', { class: `day-col${d === k ? ' today' : ''}${past ? ' past' : ''}`, 'aria-label': `${dayLong(d)}, ${countLine(list.length)}` },
-        el('header', { class: past && open.length ? 'late' : '' }, el('span', { class: 'num' }, fmtDay(d, { day: 'numeric' })), el('span', { class: 'wd' }, fmtDay(d, { weekday: 'short' }).toUpperCase())),
-        ...list.map(card),
-        addLine(`Add to ${dayShort(d)}`, () => ({ due: d, ...projectFields() })),
-        el('p', { class: `col-foot${past && open.length ? ' late' : ''}` }, foot)), (id) => editTask(id, { due: d }));
+      const foot = !list.length ? '' : past && open.length ? `${open.length} still to do` : !open.length ? 'All done' : countLine(open.length);
+      return dropZone(el('section', { class: `day-col${d === k ? ' today' : ''}${past ? ' past' : ''}`, 'aria-label': `${dayLong(d)}, ${dayCount(all, [d])}` },
+        el('header', {}, el('span', { class: 'num' }, fmtDay(d, { day: 'numeric' })), el('span', { class: 'wd' }, fmtDay(d, { weekday: 'short' }).toUpperCase())),
+        ...fallsOn(all, d).map(fallsDue),
+        ...list.map((t) => card(t, { day: false })),
+        addLine(`Add to ${dayShort(d)}`, () => ({ planned: d, ...projectFields() })),
+        foot ? el('p', { class: 'col-foot' }, foot) : null), (id) => editTask(id, { planned: d }));
     };
-    const undated = sortTasks(all.filter((t) => !t.due && t.status !== 'done'));
-    const noDate = dropZone(el('section', { class: 'day-col nodate', 'aria-label': `No date yet, ${countLine(undated.length)}` },
-      el('header', {}, el('span', { class: 'wd red' }, 'NO DATE YET'), el('span', { class: 'num small' }, String(undated.length))),
-      ...undated.map(card),
-      addLine('Add a task', () => projectFields()),
-      el('p', { class: 'col-foot' }, undated.length ? 'Drag one onto a day to give it a date' : 'Nothing waiting')), (id) => editTask(id, { due: '' }));
-    const weekendTasks = all.filter((t) => t.due === days[5] || t.due === days[6]);
+    const loose = sortTasks(all.filter(unplanned)).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const noDay = dropZone(el('section', { class: 'day-col nodate', 'aria-label': `Unplanned, ${countLine(loose.length)}` },
+      el('header', {}, el('span', { class: 'wd red' }, 'UNPLANNED'), el('span', { class: 'num small' }, String(loose.length))),
+      ...loose.map((t) => card(t, { day: false })),
+      addLine('Add a task', () => projectFields())), (id) => editTask(id, { planned: '' }));
+    const weekendDays = [days[5], days[6]];
     const weekend = state.planner.weekend
-      ? [col(days[5]), col(days[6]), el('button', { class: 'weekend-strip open', type: 'button', onclick: () => setWeekend(false) }, el('span', { class: 'vertical' }, 'Fold the weekend'))]
-      : [dropZone(el('button', { class: 'weekend-strip', type: 'button', onclick: () => setWeekend(true), 'aria-label': `Show the weekend, ${countLine(weekendTasks.length)}` },
+      ? [col(days[5]), col(days[6]), el('button', { class: 'weekend-strip open', type: 'button', onclick: () => setWeekend(false) }, el('span', { class: 'vertical' }, 'Close the weekend'))]
+      : [dropZone(el('button', { class: 'weekend-strip', type: 'button', onclick: () => setWeekend(true), 'aria-label': `Show the weekend, ${dayCount(all, weekendDays)}` },
           el('span', { class: 'num' }, fmtDay(days[5], { day: 'numeric' })), el('span', { class: 'num' }, fmtDay(days[6], { day: 'numeric' })),
-          el('span', { class: 'vertical' }, 'The weekend, folded away'), el('span', { class: 'count' }, countLine(weekendTasks.length))),
-        (id) => { editTask(id, { due: days[5] }); setWeekend(true); })];
+          el('span', { class: 'vertical' }, 'Weekend'), el('span', { class: 'count' }, dayCount(all, weekendDays))),
+        (id) => { editTask(id, { planned: days[5] }); setWeekend(true); })];
     return el('div', { class: 'columns-page' },
       weekNav(days),
-      el('p', { class: 'hint' }, 'Drag a task to another day. Drop it on No date yet to take its date away.'),
-      el('div', { class: 'day-cols' }, noDate, ...days.slice(0, 5).map(col), ...weekend));
+      el('div', { class: 'day-cols' }, noDay, ...days.slice(0, 5).map(col), ...weekend));
   }
 
   function boardFor(list, fields) {
-    return el('div', { class: 'cols', style: { gridTemplateColumns: 'repeat(3, minmax(200px, 1fr))' } },
+    return el('div', { class: 'cols' },
       ...Object.entries(STATUSES).map(([status, title]) => {
         const items = sortTasks(list.filter((t) => t.status === status));
         return dropZone(el('div', { class: 'col' },
           el('h3', {}, title, el('span', {}, items.length || '')),
-          ...items.map(card),
-          status === 'todo' ? addLine('Add a task', fields) : null), (id) => finishOrMove(id, status));
+          ...items.map((t) => card(t)),
+          status === 'todo' ? addLine('Add a task', fields) : null), (id) => moveTo(id, status));
       }));
   }
 
-  function finishOrMove(id, status) {
-    if (status === 'done') finish(id, true);
-    else {
-      const titles = setStatus(id, status);
-      if (titles.length) onFinished?.(titles);
-    }
+  // Waiting asks who, with a day to check back already filled in.
+  function moveTo(id, status) {
+    const was = taskById(id)?.status;
+    const titles = setStatus(id, status);
+    if (titles.length) onFinished?.(titles);
+    if (status === 'waiting' && was !== 'waiting') edit(id, { focus: '.waiting-on input' });
   }
 
   function board() {
@@ -354,10 +466,10 @@ export function initPlanner({ onFinished } = {}) {
         return el('button', { class: 'proj-card', type: 'button', onclick: () => { openProject = p.id; render(); } },
           el('div', { class: 'n' }, el('span', { class: 'swatch', style: { background: p.color } }), p.name),
           el('div', { class: 's' }, `${open.length} open, ${mine.length - open.length} done`),
-          el('div', { class: 's' }, next ? `Next: ${next.title}, ${dueLabel(next.due)}` : 'No deadlines'));
+          el('div', { class: 's' }, next ? `${next.title}, ${dueNote(next)}` : 'No deadlines'));
       }),
       el('button', { class: 'proj-card', type: 'button', onclick: () => { const p = addProject('New project'); openProject = p.id; render(); } },
-        el('div', { class: 'n' }, '+ New project'), el('div', { class: 's' }, 'Rename it and pick a colour')));
+        el('div', { class: 'n' }, '+ New project')));
   }
 
   function projectPage(p) {
@@ -367,7 +479,7 @@ export function initPlanner({ onFinished } = {}) {
     name.addEventListener('change', () => update('categories', (s) => { const x = s.categories.find((c) => c.id === p.id); if (x) x.name = cleanText(name.value, 30) || 'Untitled'; }));
     const color = el('input', { type: 'color', value: p.color, 'aria-label': 'Project colour' });
     color.addEventListener('change', () => update('categories', (s) => { const x = s.categories.find((c) => c.id === p.id); if (x) x.color = color.value; }));
-    const notes = el('textarea', { rows: '8', placeholder: 'Notes, links, ideas for this project…', 'aria-label': 'Project notes' });
+    const notes = el('textarea', { rows: '8', placeholder: 'Notes and links', 'aria-label': 'Project notes' });
     notes.value = p.notes || '';
     notes.addEventListener('input', () => update('projectNotes', (s) => { const x = s.categories.find((c) => c.id === p.id); if (x) x.notes = notes.value; }));
     return el('div', {},
@@ -378,7 +490,7 @@ export function initPlanner({ onFinished } = {}) {
         boardFor(mine, () => ({ projectId: p.id })),
         el('div', { class: 'proj-side' },
           el('div', { class: 'panel' }, el('h2', {}, 'Deadlines'),
-            deadlines.length ? el('div', { class: 'list' }, ...deadlines.map((t) => row(t, { session: false }))) : el('p', { class: 'empty' }, 'No deadlines yet.')),
+            deadlines.length ? el('div', {}, ...deadlines.map((t) => taskLine(t, { check: false }))) : el('p', { class: 'empty' }, 'No deadlines.')),
           el('div', { class: 'panel' }, el('h2', {}, 'Notes'), notes))));
   }
 
@@ -397,13 +509,13 @@ export function initPlanner({ onFinished } = {}) {
       d.setDate(start.getDate() + i);
       const key = dayKey(d);
       const items = all.filter((t) => t.due === key || (t.remindAt && t.remindAt.slice(0, 10) === key && t.due !== key));
-      cells.push(dropZone(el('div', { class: `day${d.getMonth() !== month ? ' other' : ''}${key === k ? ' today' : ''}` },
+      cells.push(el('div', { class: `day${d.getMonth() !== month ? ' other' : ''}${key === k ? ' today' : ''}` },
         el('b', {}, d.getDate()),
         ...items.slice(0, 4).map((t) => el('span', {
           class: 'item', style: { background: t.projectId ? projectColor(t.projectId) : undefined, textDecoration: t.status === 'done' ? 'line-through' : '' },
           onclick: () => edit(t.id), title: t.title,
         }, t.due === key ? t.title : `Reminder: ${t.title}`)),
-        items.length > 4 ? el('span', { class: 'hint' }, `+${items.length - 4} more`) : null), (id) => editTask(id, { due: key })));
+        items.length > 4 ? el('span', { class: 'hint' }, `+${items.length - 4} more`) : null));
     }
     const dows = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }));
     return el('div', {},
@@ -428,12 +540,14 @@ export function initPlanner({ onFinished } = {}) {
       requestAnimationFrame(() => { const s = body.querySelector('input'); s?.focus(); s?.setSelectionRange(s.value.length, s.value.length); });
     });
     return el('div', { class: 'list' },
-      el('p', { class: 'hint', style: { marginTop: 0 } }, `Finished tasks move here ${state.planner.archiveAfter || 7} days after you tick them off.`),
+      el('p', { class: 'hint', style: { marginTop: 0 } }, `Finished tasks move here after ${state.planner.archiveAfter || 7} days.`),
       search,
-      ...(list.length ? list.map((t) => el('div', { class: 'row-task is-done' },
-        el('span', { class: 'title' }, t.title), chips(t),
-        el('span', { class: 'hint', style: { margin: 0 } }, t.doneAt ? new Date(t.doneAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''),
-        el('button', { class: 's-add', type: 'button', onclick: () => editTask(t.id, { archived: false }) }, 'Restore'))) : [el('p', { class: 'empty' }, q ? 'Nothing matches.' : 'Nothing archived yet.')]));
+      ...(list.length ? list.map((t) => line({
+        key: t.id, title: t.title, done: true, lead: [initial(t) || blankInitial()],
+        note: t.doneAt ? new Date(t.doneAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '',
+        quick: [link('Restore', () => editTask(t.id, { archived: false }))],
+        more: paragraphs(t.notes),
+      })) : [el('p', { class: 'empty' }, q ? 'Nothing matches.' : 'Nothing here yet.')]));
   }
 
   function progress() {
@@ -442,30 +556,30 @@ export function initPlanner({ onFinished } = {}) {
     return box;
   }
 
-  // Pour out your notes: write anything, then sort it into suggested tasks
+  // Notes: write anything, then sort it into suggested tasks
   // (dates and projects picked up from the words). Stray thoughts stay on the page.
   // What you fed the pig during a session lands here too, once it's over.
   function notes() {
-    const ta = el('textarea', { class: 'ruled notes-page', rows: '14', placeholder: 'Everything on your mind: tasks, dates, half-thoughts. Then sort it.', 'aria-label': 'Your notes' });
+    const ta = el('textarea', { class: 'ruled notes-page', rows: '14', placeholder: 'Tasks, dates, half-thoughts', 'aria-label': 'Your notes' });
     ta.value = state.notes;
     ta.addEventListener('input', () => update('notes', (s) => { s.notes = ta.value; }));
     const sort = () => {
       suggestions = sortNotes(state.notes, projects());
       sortedBy = 'here';
-      if (!suggestions.length) toast('Nothing to sort yet. Write a few lines first.', { timeout: 3000 });
+      if (!suggestions.length) toast('Nothing to sort yet.', { timeout: 3000 });
       render();
     };
     // Sorting with AI: Apple Intelligence on this Mac (Mac app), or Claude (your key).
     const runSort = async (kind) => {
-      if (!state.notes.trim()) return toast('Nothing to sort yet. Write a few lines first.', { timeout: 3000 });
+      if (!state.notes.trim()) return toast('Nothing to sort yet.', { timeout: 3000 });
       busy = kind;
       render();
       try {
         suggestions = kind === 'mac' ? await sortOnThisMac(state.notes, projects()) : await sortWithClaude(state.notes, projects());
         sortedBy = kind;
-        if (!suggestions.length) toast('Nothing came out of these notes to sort.', { timeout: 3000 });
+        if (!suggestions.length) toast('No tasks found in these notes.', { timeout: 3000 });
       } catch (err) {
-        toast(err instanceof SortError ? err.message : 'Something went wrong sorting. Try again, or sort another way.', { timeout: 6000 });
+        toast(err instanceof SortError ? err.message : 'Couldn’t sort these notes.', { timeout: 6000 });
       } finally {
         busy = '';
         render();
@@ -478,12 +592,12 @@ export function initPlanner({ onFinished } = {}) {
     if (claude) buttons.push(el('button', { class: `btn ${buttons.length ? 'btn-soft' : 'btn-main'}`, type: 'button', onclick: () => runSort('claude'), disabled: !!busy }, busy === 'claude' ? 'Claude is reading…' : 'Sort with Claude'));
     buttons.push(el('button', { class: `btn ${buttons.length ? 'btn-quiet' : 'btn-main'}`, type: 'button', onclick: sort, disabled: !!busy }, buttons.length ? 'Sort with simple rules' : suggestions ? 'Sort them again' : 'Sort them into tasks'));
     const hints = [];
-    if (mac.available) hints.push('Sorting on this Mac uses Apple Intelligence, and your notes stay on this computer.');
+    if (mac.available) hints.push('Sorting on this Mac uses Apple Intelligence. Notes stay on this computer.');
     else if (isMac && mac.reason) hints.push(mac.reason);
     if (claude) hints.push('Sorting with Claude sends these notes to Anthropic.');
-    if (!mac.available && !claude) hints.push('Simple rules sort here, and nothing leaves this page. To sort with Claude, add your Anthropic API key in Settings.');
+    if (!mac.available && !claude) hints.push('Sorted in this browser. Sorting with Claude needs an Anthropic API key, in Settings.');
     const left = el('section', { class: 'spread-left', 'aria-label': 'Your notes' },
-      el('p', { class: 'aside', style: { marginTop: 0 } }, 'Write anything here, in any order. When you’re ready, sort it: each line becomes a suggested task, with a date and project if your words give one.'),
+      el('p', { class: 'aside', style: { marginTop: 0 } }, 'Each line becomes a suggested task, with a date and project if it names one.'),
       ta,
       el('div', { class: 'row' }, ...buttons),
       ...hints.map((h) => el('p', { class: 'hint' }, h)),
@@ -499,7 +613,7 @@ export function initPlanner({ onFinished } = {}) {
         isTask ? (x.projectId ? initial({ projectId: x.projectId }) : el('span', { class: 'p-initial blank-initial', 'aria-hidden': 'true' })) : el('span', { class: 'thought-mark', 'aria-hidden': 'true' }, '~'),
         el('div', { class: 'what' },
           el('p', { class: 'title' }, x.title),
-          isTask ? (meta.length ? el('p', { class: 'meta-line' }, meta.join(', ')) : null) : el('p', { class: 'meta-line' }, 'A stray thought')),
+          isTask ? (meta.length ? el('p', { class: 'meta-line' }, meta.join(', ')) : null) : el('p', { class: 'meta-line' }, 'Stray thought')),
         el('div', { class: 'acts' },
           isTask
             ? el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { add(x); render(); } }, 'Add')
@@ -509,14 +623,14 @@ export function initPlanner({ onFinished } = {}) {
     const tasksLeft = open.filter((x) => x.kind === 'task');
     const right = el('section', { class: 'spread-right', 'aria-label': 'Suggested tasks' },
       el('h3', {}, 'Suggested tasks'),
-      suggestions ? el('p', { class: 'aside', style: { margin: '-4px 0 6px' } }, { mac: 'Sorted on this Mac by Apple Intelligence.', claude: 'Sorted by Claude.' }[sortedBy] || 'Sorted with simple rules, here in your browser.') : null,
+      suggestions ? el('p', { class: 'aside', style: { margin: '-4px 0 6px' } }, { mac: 'Sorted on this Mac by Apple Intelligence.', claude: 'Sorted by Claude.' }[sortedBy] || 'Sorted with simple rules.') : null,
       !suggestions
-        ? el('p', { class: 'empty' }, 'Sort your notes and the suggestions appear here.')
+        ? el('p', { class: 'empty' }, 'Nothing sorted yet.')
         : open.length
           ? el('div', { class: 'suggestions' }, ...open.map(row),
               tasksLeft.length > 1 ? el('div', { class: 'row' }, el('button', { class: 'btn btn-main', type: 'button', onclick: () => { tasksLeft.forEach(add); toast(`Added ${tasksLeft.length} tasks to your planner.`, { timeout: 2500 }); render(); } }, `Add all ${tasksLeft.length} tasks`)) : null)
           : el('div', {},
-              el('p', { class: 'empty' }, `All sorted: ${suggestions.filter((x) => x.done === 'added').length} added to your planner.`),
+              el('p', { class: 'empty' }, `${suggestions.filter((x) => x.done === 'added').length} added to your planner.`),
               el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { update('notes', (s) => { s.notes = ''; }); suggestions = null; render(); } }, 'Clear the page')));
     return el('div', { class: 'spread notes-spread' }, left, right);
   }
@@ -529,18 +643,42 @@ export function initPlanner({ onFinished } = {}) {
     return out;
   }
 
-  function edit(id, { select = false } = {}) {
+  function edit(id, { select = false, focus = '' } = {}) {
     editingId = id;
     fillEditor();
     if (!dlg.open) dlg.showModal();
-    if (select) requestAnimationFrame(() => { const i = $('#taskForm .title-input'); i?.focus(); i?.select(); });
+    if (select) { const i = $('#taskForm .title-input'); i?.focus(); i?.select(); }
+    if (focus) $('#taskForm').querySelector(focus)?.focus();
+  }
+
+  // The four statuses as words, the chosen one ringed (as with the kinds of time).
+  function statusWords(t) {
+    const names = Object.keys(STATUSES);
+    const choose = (status, by = '') => {
+      const was = t.status;
+      const titles = setStatus(t.id, status); // redraws the page
+      if (titles.length) onFinished?.(titles);
+      if (status === 'waiting' && was !== 'waiting' && !by) $('#taskForm .waiting-on input')?.focus();
+      else $('#taskForm .mode[aria-checked="true"]')?.focus();
+    };
+    return el('div', { class: 'ringed', role: 'radiogroup', 'aria-label': 'Status' }, names.map((v, i) => el('button', {
+      class: 'mode', type: 'button', role: 'radio', 'aria-checked': String(v === t.status), tabindex: v === t.status ? '0' : '-1',
+      onclick: () => choose(v),
+      onkeydown: (e) => {
+        const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        choose(names[(i + by + names.length) % names.length], 'keys');
+      },
+    }, STATUSES[v])));
   }
 
   function fillEditor() {
     const t = taskById(editingId);
     const box = $('#taskForm');
     if (!t) { if (dlg.open) dlg.close(); return; }
-    const set = (patch) => editTask(t.id, patch);
+    // What you type here is already on the page, so it isn't drawn again under your hands.
+    const set = (patch) => { ownEdit = true; editTask(t.id, patch); ownEdit = false; };
     const field = (label, control) => el('label', { class: 'field' }, el('span', {}, label), control);
 
     const title = el('input', { type: 'text', class: 'title-input', value: t.title, maxlength: '120', 'aria-label': 'Task title' });
@@ -549,30 +687,48 @@ export function initPlanner({ onFinished } = {}) {
     const proj = el('select', {}, el('option', { value: '' }, 'No project'), ...projects().map((p) => el('option', { value: p.id, selected: p.id === t.projectId }, p.name)));
     proj.addEventListener('change', () => set({ projectId: proj.value }));
 
-    const status = el('select', {}, ...Object.entries(STATUSES).map(([v, l]) => el('option', { value: v, selected: v === t.status }, l)));
-    status.addEventListener('change', () => finishOrMove(t.id, status.value));
-
+    // Two dates: the day you mean to do it, and the day it has to be done by.
+    const planned = el('input', { type: 'date', value: t.planned });
     const due = el('input', { type: 'date', value: t.due });
-    due.addEventListener('change', () => set({ due: due.value }));
+    const after = el('p', { class: 'note-after' }, el('span', { 'aria-hidden': 'true' }, '☞'), 'After the due date');
+    const checkAfter = () => { after.hidden = !(t.planned && t.due && t.planned > t.due); };
+    planned.addEventListener('change', () => { set({ planned: planned.value }); checkAfter(); });
+    due.addEventListener('change', () => { set({ due: due.value }); checkAfter(); });
+    checkAfter();
+
+    let waiting = null;
+    if (t.status === 'waiting') {
+      const who = el('input', { type: 'text', class: 'blank', value: t.waitingOn, maxlength: '60', 'aria-label': 'Who or what it’s waiting on' });
+      who.addEventListener('change', () => set({ waitingOn: cleanText(who.value, 60) }));
+      const back = el('input', { type: 'date', class: 'blank', value: t.checkBack, 'aria-label': 'Check back on' });
+      back.addEventListener('change', () => set({ checkBack: back.value }));
+      waiting = el('div', { class: 'waiting-on' }, el('label', {}, 'Waiting on ', who), el('label', {}, 'Check back ', back));
+    }
+
     const remind = el('input', { type: 'datetime-local', value: t.remindAt });
     remind.addEventListener('change', () => set({ remindAt: remind.value }));
     const repeat = el('select', {}, ...Object.entries(REPEATS).map(([v, l]) => el('option', { value: v, selected: v === t.repeat }, l)));
     repeat.addEventListener('change', () => set({ repeat: repeat.value }));
 
     const blocked = descendants(t.id);
-    const parent = el('select', {}, el('option', { value: '' }, 'Nothing, it stands alone'),
+    const parent = el('select', {}, el('option', { value: '' }, 'Nothing'),
       ...sortTasks(live().filter((x) => x.id !== t.id && !blocked.has(x.id) && x.status !== 'done')).map((x) => el('option', { value: x.id, selected: x.id === t.parentId }, x.title)));
-    parent.addEventListener('change', () => set({ parentId: parent.value }));
+    parent.addEventListener('change', () => { set({ parentId: parent.value }); parent.value = t.parentId; });
 
-    const tags = el('input', { type: 'text', value: t.tags.filter((x) => x !== FOLLOW).join(', '), placeholder: 'waiting, email, errands' });
+    const tags = el('input', { type: 'text', value: t.tags.filter((x) => x !== FOLLOW).join(', '), placeholder: 'email, errands' });
     tags.addEventListener('change', () => {
       const list = tags.value.split(',').map((x) => cleanText(x, 24).replace(/^#/, '').toLowerCase()).filter(Boolean);
       set({ tags: [...new Set([...list, ...(t.tags.includes(FOLLOW) ? [FOLLOW] : [])])] });
     });
-    const follow = el('input', { type: 'checkbox', checked: t.tags.includes(FOLLOW) });
-    const followOn = el('input', { type: 'date', value: t.followUpOn, style: { width: 'auto' }, 'aria-label': 'Follow up on' });
-    follow.addEventListener('change', () => set({ tags: follow.checked ? [...new Set([...t.tags, FOLLOW])] : t.tags.filter((x) => x !== FOLLOW) }));
-    followOn.addEventListener('change', () => set({ followUpOn: followOn.value }));
+    // Only on older tasks that already had one; new ones use Waiting.
+    let followUp = null;
+    if (t.tags.includes(FOLLOW)) {
+      const follow = el('input', { type: 'checkbox', checked: true });
+      const followOn = el('input', { type: 'date', value: t.followUpOn, style: { width: 'auto' }, 'aria-label': 'Follow up on' });
+      follow.addEventListener('change', () => set({ tags: follow.checked ? [...new Set([...t.tags, FOLLOW])] : t.tags.filter((x) => x !== FOLLOW) }));
+      followOn.addEventListener('change', () => set({ followUpOn: followOn.value }));
+      followUp = el('label', { class: 'switch' }, follow, el('span', { class: 'track', 'aria-hidden': 'true' }), el('span', {}, 'Add a follow-up when done'), followOn);
+    }
 
     const notes = el('textarea', { rows: '3', placeholder: 'Details, links…' });
     notes.value = t.notes || '';
@@ -589,19 +745,21 @@ export function initPlanner({ onFinished } = {}) {
       e.preventDefault();
       const name = cleanText(addKid.value, 120);
       if (!name) return;
-      addTask({ title: name, parentId: t.id, projectId: t.projectId, due: '' });
+      addTask({ title: name, parentId: t.id, projectId: t.projectId });
       requestAnimationFrame(() => $('#taskForm input[placeholder="Add a step"]')?.focus());
     });
 
     const inSession = state.session.taskIds.includes(t.id);
-    box.replaceChildren(
+    box.replaceChildren(...[
       field('Task', title),
-      el('div', { class: 'grid-2' }, field('Project', proj), field('Status', status)),
-      el('div', { class: 'grid-2' }, field('Due', due), field('Remind me at', remind)),
-      el('p', { class: 'hint' }, 'Reminders wait until your break if you’re focusing.'),
+      el('div', { class: 'field' }, el('span', {}, 'Status'), statusWords(t)),
+      waiting,
+      el('div', { class: 'grid-2' }, field('Planned for', planned), field('Due', due)),
+      after,
+      el('div', { class: 'grid-2' }, field('Project', proj), field('Remind me at', remind)),
       el('div', { class: 'grid-2' }, field('Repeats', repeat), field('Part of', parent)),
       field('Tags', tags),
-      el('label', { class: 'switch' }, follow, el('span', { class: 'track', 'aria-hidden': 'true' }), el('span', {}, 'Needs a follow-up when done'), followOn),
+      followUp,
       field('Notes', notes),
       el('div', { class: 'field' }, el('span', {}, 'Steps'), kids, kidForm),
       el('div', { class: 'actions' },
@@ -615,11 +773,11 @@ export function initPlanner({ onFinished } = {}) {
               toast(removed.length > 1 ? `Deleted ${removed.length} tasks` : 'Task deleted', { action: 'Undo', onAction: () => restoreTasks(removed) });
             },
           }, 'Delete')),
-        el('button', { class: 'btn btn-main', type: 'button', onclick: () => dlg.close() }, 'Done')),
-    );
+        el('button', { class: 'btn btn-main', type: 'button', onclick: () => dlg.close() }, 'Close')),
+    ].filter(Boolean));
   }
 
-  on('tasks', () => { render(); if (dlg.open) fillEditor(); });
+  on('tasks', () => { render(); if (dlg.open && !ownEdit) fillEditor(); });
   on('categories', () => { render(); if (dlg.open) fillEditor(); });
   on('planner', render);
   on('profile', render);

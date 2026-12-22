@@ -88,8 +88,8 @@ export function cardBack(text = '') {
 
 // ── The reveal ──────────────────────────────────────────────────────────────
 const NOTE = {
-  beast: 'A new beast for your bestiary. Make it your buddy any time.',
-  backdrop: 'A new backdrop for the page. Switch to it any time.',
+  beast: 'A new beast for your bestiary.',
+  backdrop: 'A new backdrop for the page.',
   coat: 'A new coat for your cat.',
 };
 const USE = { beast: 'Make it my buddy', backdrop: 'Use this backdrop', coat: 'Dress my cat in it' };
@@ -189,7 +189,7 @@ export function initCards() {
             el('div', {},
               el('p', { class: 'waiting-title' }, state.cards.waiting === 1 ? 'One card waits face down' : `${state.cards.waiting} cards wait face down`),
               el('button', { class: 'ink-btn main', type: 'button', onclick: openOne }, 'Turn one over')))
-        : el('p', { class: 'aside' }, `Every ${SESSIONS_PER_CARD} focus sessions earns a card: ${toGoLine()}. ${findable().filter((c) => !owns(c.id)).length ? 'There is more to find.' : 'You have found every card; helpers still turn up.'}`),
+        : el('p', { class: 'aside' }, `A card every ${SESSIONS_PER_CARD} focus sessions: ${toGoLine()}.${findable().filter((c) => !owns(c.id)).length ? '' : ' You have every card, but helpers still turn up.'}`),
       ...sections.map(([kind, title]) => el('section', { class: 'shelf', 'aria-label': title },
         el('h3', {}, title),
         el('div', { class: 'shelf-cards' }, ...DECK.filter((c) => c.kind === kind).map(slot)))),

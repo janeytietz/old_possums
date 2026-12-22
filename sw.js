@@ -1,10 +1,10 @@
 // Offline support + installability. Same-origin files are fetched fresh when
 // online (so updates appear right away) and served from cache when offline.
-const CACHE = 'old-possum-v17';
+const CACHE = 'old-possum-v18';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/scene.css',
   'js/main.js', 'js/store.js', 'js/timer.js', 'js/util.js', 'js/sound.js', 'js/coats.js', 'js/room.js', 'js/pip.js',
-  'js/planner.js', 'js/ui/planner-view.js', 'js/ui/session.js', 'js/ui/stats.js', 'js/ui/hours-view.js',
+  'js/planner.js', 'js/ui/planner-view.js', 'js/ui/line.js', 'js/ui/session.js', 'js/ui/stats.js', 'js/ui/hours-view.js',
   'js/window-drag.js', 'js/ui/settings.js', 'js/ui/toast.js',
   'js/inbox.js', 'js/inbox-merge.js', 'js/pages.js', 'js/ui/post-view.js',
   'js/scene/scene.js', 'js/scene/art.js', 'js/cards.js', 'js/ui/cards-view.js', 'js/pig.js', 'js/ui/pig-view.js', 'js/notes-sort.js', 'js/claude-sort.js', 'js/native.js', 'js/mac-sort.js',

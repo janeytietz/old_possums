@@ -1,4 +1,4 @@
-// "Pour out your notes", sorted by Apple Intelligence on this Mac (only inside
+// The Notes page, sorted by Apple Intelligence on this Mac (only inside
 // the Mac app, on macOS 26 with Apple Intelligence on). The notes stay on the Mac.
 
 import { sortOnMac, onDeviceAI } from './native.js';

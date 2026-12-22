@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Planned and waiting</title>
+<!-- A sketch, not the app: a planned day kept apart from the deadline, and a
+     waiting status, with short one-line titles that open for their details.
+     Plate I is Today, II the Post, III the task page, IV the Week, V the Board. Made-up tasks throughout. -->
+<link href="https://fonts.googleapis.com/css2?family=Texturina:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fondamento&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../css/app.css" />
+<style>
+  body { overflow: auto; padding: 28px 32px 60px; background: var(--page); }
+  .sketch-head { max-width: 76ch; margin: 0 0 18px; }
+  .sketch-head h1 { margin: 0 0 6px; font-size: 26px; }
+  .sketch-head p, .caption { margin: 0 0 8px; font-size: 15px; font-style: italic; color: var(--ink-2); max-width: 76ch; }
+  .caption b { font-style: normal; color: var(--ink); }
+  .plate-title { margin: 34px 0 8px; font-size: 18px; color: var(--red); }
+  /* A transform makes the planner's fixed layout sit inside the plate. */
+  .plate { position: relative; transform: translateZ(0); overflow: hidden; border: 2px solid var(--ink); border-radius: 6px; background: var(--page); max-width: 1280px; }
+  .plate .planner-sheet { top: 104px; }
+  .plate-1 { height: 740px; }
+  .plate-2 { height: 790px; }
+  .plate-3 { height: 760px; }
+  .plate-4 { height: 560px; }
+  .plate .nav-row { padding-right: 0; }
+
+  /* Small red headings, as on the Tidings page */
+  .planner-body .group { margin: 20px 0 2px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--red); filter: none; }
+  .planner-body .group::first-letter { font-size: inherit; }
+  .planner-body .group:first-of-type { margin-top: 10px; }
+
+  /* One line a task: a short title, one small note, and the rest underneath
+     when you open it. Click any line in the sketch to try it. */
+  .one { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 C 80 2.6 150 5.2 240 3.8 C 330 2.4 420 5 510 3.6 C 550 3 580 4.4 600 3.8' fill='none' stroke='%23857563' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") left bottom / 100% 8px no-repeat; padding: 0; }
+  .one { display: flow-root; }
+  .one[open] { padding-bottom: 4px; }
+  .one .sum { display: grid; grid-template-columns: 22px 20px minmax(0, 1fr) auto auto 14px; gap: 0 10px; align-items: center; min-height: 40px; padding: 3px 0; list-style: none; cursor: pointer; }
+  .one.nocheck .sum { grid-template-columns: 20px minmax(0, 1fr) auto auto 14px; }
+  .one .sum::-webkit-details-marker { display: none; }
+  .one .check { width: 20px; height: 20px; background-size: 20px; }
+  .one .p-initial { width: 19px; height: 19px; font-size: 11px; }
+  .one .title { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .one[open] .title { font-weight: 600; white-space: normal; }
+  .one .note { font-size: 13.5px; font-style: italic; color: var(--ink-2); white-space: nowrap; }
+  .one .note.soon { color: #8a5a14; }
+  .one .note.late { color: var(--red); }
+  .one .quick { display: flex; align-items: center; gap: 12px; }
+  .one .link-btn { font-size: 13.5px; }
+  .one .btn { min-height: 28px; padding: 1px 12px; font-size: 13.5px; }
+  .one .chev { width: 12px; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 5 C 4.5 6.6 5.6 8 7 10 C 8.6 8 9.8 6.4 11.6 4.6' fill='none' stroke='%23857563' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+  .one[open] .chev { transform: rotate(180deg); }
+  .one.flat .sum { cursor: default; }
+  .one.done .title { text-decoration: line-through; text-decoration-color: var(--red); color: var(--ink-2); }
+  .one .more { margin: 0 0 12px 62px; padding: 2px 0 0 12px; border-left: 2px solid var(--gold); font-size: 14.5px; line-height: 1.45; }
+  .one.nocheck .more { margin-left: 30px; }
+  .one .more p { margin: 0 0 3px; }
+  .one .more .file { margin-top: 6px; }
+  .one .more select { width: auto; display: inline-block; min-height: 28px; font-size: 14.5px; font-weight: 600; }
+  .one .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 7px; }
+  .one .acts:empty { display: none; }
+  .hand-mark { margin-left: 8px; color: var(--red); font-size: 17px; line-height: 1; }
+
+  /* Task pages, side by side */
+  .pages { display: flex; flex-wrap: wrap; gap: 44px; padding: 14px; max-width: 1280px; }
+  .pages dialog.sheet { position: relative; inset: auto; margin: 0; width: 520px; max-width: 100%; max-height: none; animation: none; }
+  .pages .grid-2 .field:first-child { margin-top: 12px; }
+  .ringed { display: flex; flex-wrap: wrap; gap: 2px 2px; margin: 2px 0 0 -10px; }
+  .ringed .mode { color: var(--ink-2); padding: 6px 12px; }
+  .ringed .mode[aria-checked='true'] { color: var(--ink); }
+  .waiting-on { margin: 8px 0 4px; padding: 12px 16px; background: var(--paper-2); font-size: 16px; line-height: 2.1; }
+  .waiting-on .blank { width: auto; display: inline-block; min-height: 30px; font-weight: 600; }
+  .waiting-on input[type='text'] { width: 130px; }
+  .waiting-on .aside { margin: 2px 0 0; line-height: 1.4; }
+  .note-after { margin: 6px 0 0; font-size: 15px; font-style: italic; color: var(--red); }
+  .note-after span { font-style: normal; font-size: 18px; margin-right: 6px; }
+
+  /* Week */
+  .plate-3 .entry .title { font-size: 15px; }
+  .entry .due-note { font-size: 14px; font-style: italic; color: var(--ink-2); }
+  .entry .due-note.soon { color: #8a5a14; }
+  .falls-due { flex-basis: 100%; margin: 0 0 4px; font-size: 14.5px; font-style: italic; color: var(--red); }
+  .falls-due b { font-style: normal; font-weight: 600; }
+  .entry.lifted { padding: 0 12px; background: #fffaf0; outline: 2px dashed #2f6b6b; transform: rotate(-1deg); }
+
+  /* Board */
+  .cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .plate-4 .card .t { font-size: 14.5px; }
+  .card .why { margin: 3px 0 2px 32px; font-size: 13.5px; font-style: italic; color: var(--ink-2); line-height: 1.35; }
+</style>
+</head>
+<body data-backdrop="parchment">
+<svg class="ink-defs" aria-hidden="true" focusable="false" width="0" height="0">
+  <filter id="ink" x="-6%" y="-10%" width="112%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="inkbig" x="-1%" y="-1%" width="102%" height="102%"><feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="hand" x="-2%" y="-12%" width="104%" height="124%"><feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="1" seed="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.3" xChannelSelector="R" yChannelSelector="G"/></filter>
+</svg>
+
+<header class="sketch-head">
+  <h1>Planned and waiting</h1>
+  <p>Tasks can have a planned day as well as a due date. There’s a new Waiting status, and titles are shorter, with the details underneath. The tasks here are made up.</p>
+</header>
+
+<h2 class="plate-title">I. Today</h2>
+<p class="caption">Planned tasks are on the left. Anything due, waiting or left over is on the right until it has a day. Lines open when clicked.</p>
+<div class="plate plate-1">
+  <div class="planner">
+    <header class="planner-top">
+      <h2 class="brand"><span class="initial">T</span>he Planner</h2>
+      <nav class="planner-nav" aria-label="Planner"><span class="planner-clock">Tuesday <b>9:12</b></span><button class="ink-btn main" type="button">Back to the timer</button></nav>
+    </header>
+    <section class="planner-sheet" aria-label="Today">
+      <div class="ribbons"><button type="button" class="ribbon" role="tab" aria-selected="true" style="--rib: #a8432e; --rib-dark: #5e1f14"><span>Today</span></button><button type="button" class="ribbon" role="tab" style="--rib: #2f4f8f; --rib-dark: #16264a"><span>Week</span></button><button type="button" class="ribbon" role="tab" style="--rib: #4f7a4a; --rib-dark: #243d21"><span>Board</span></button><button type="button" class="ribbon" role="tab" style="--rib: #6e2b3d; --rib-dark: #3a1420"><span>Month</span></button><button type="button" class="ribbon" role="tab" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button><button type="button" class="ribbon" role="tab" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button><button type="button" class="ribbon" role="tab" style="--rib: #9b3a26; --rib-dark: #4e1a10"><span>Post</span><span class="badge">7</span></button></div>
+      <div class="planner-body"><div class="spread">
+<section class="spread-left" aria-label="Planned for today">
+  <div class="nav-row"><h3>Tuesday 22 December</h3></div>
+  <h4 class="group">Planned</h4>
+  <details class="one" open><summary class="sum"><input type="checkbox" class="check" aria-label="Done: Send final cover" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Send final cover</span><span class="note soon">due tomorrow</span><span class="quick"></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>The printers asked by email on 17 December.</p><p>They need the spine width confirmed and the file as a PDF. Their office closes at noon on the 24th.</p><div class="acts"><button class="btn btn-soft" type="button">Add to session</button><button class="link-btn" type="button">Waiting</button><button class="link-btn" type="button">Another day</button><button class="link-btn" type="button">Edit</button></div></div></details>
+  <details class="one"><summary class="sum"><input type="checkbox" class="check" aria-label="Done: Draft introduction" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Draft introduction</span><span class="note ">due 8 Jan</span><span class="quick"></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Two pages, plain style. Start from the talk notes.</p><div class="acts"><button class="btn btn-soft" type="button">Add to session</button><button class="link-btn" type="button">Waiting</button><button class="link-btn" type="button">Another day</button></div></div></details>
+  <details class="one"><summary class="sum"><input type="checkbox" class="check" aria-label="Done: Renew library books" /><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Renew library books</span><span class="note "></span><span class="quick"></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Three books. The card number is in the blue folder.</p><div class="acts"><button class="btn btn-soft" type="button">Add to session</button><button class="link-btn" type="button">Another day</button></div></div></details>
+  <div class="one done flat"><div class="sum"><input type="checkbox" class="check" checked aria-label="Done: Answer reading group" /><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Answer reading group</span><span class="note "></span><span class="quick"></span><span></span></div></div>
+  <form class="add-line" style="margin-top:8px"><input type="text" placeholder="Add a task" /></form>
+</section>
+<section class="spread-right" aria-label="Unplanned" style="display:block">
+  <h3>Unplanned</h3>
+  <h4 class="group">Due</h4>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Return contract</span><span class="note late">was due yesterday</span><span class="quick"><button class="link-btn" type="button">Add to today</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Sign page four and send both copies back.</p><div class="acts"><button class="link-btn" type="button">Another day</button><button class="link-btn" type="button">Waiting</button></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Pay studio rent</span><span class="note late">due today</span><span class="quick"><button class="link-btn" type="button">Add to today</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Goes up to the new rate this month.</p><div class="acts"><button class="link-btn" type="button">Another day</button></div></div></details>
+  <h4 class="group">Check back</h4>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Chapter two notes</span><span class="note ">waiting on Sam</span><span class="quick"><button class="link-btn" type="button">Heard back</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Waiting since Friday. You sent the draft on 18 December.</p><div class="acts"><button class="link-btn" type="button">Not yet</button><button class="link-btn" type="button">Edit</button></div></div></details>
+  <h4 class="group">From yesterday</h4>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Sort photographs</span><span class="note "></span><span class="quick"><button class="link-btn" type="button">Add to today</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>The two boxes from the attic.</p><div class="acts"><button class="link-btn" type="button">Another day</button><button class="link-btn" type="button">No date</button></div></div></details>
+  <p class="aside" style="margin-top:14px"><button class="link-btn" type="button">2 more due this week</button></p>
+</section></div></div>
+    </section>
+  </div>
+</div>
+
+<h2 class="plate-title">II. The Post</h2>
+<p class="caption">The same layout for tasks from the inbox. ☞ marks a project that was a guess.</p>
+<div class="plate plate-2">
+  <div class="planner">
+    <header class="planner-top">
+      <h2 class="brand"><span class="initial">T</span>he Planner</h2>
+      <nav class="planner-nav" aria-label="Planner"><span class="planner-clock">Tuesday <b>9:12</b></span><button class="ink-btn main" type="button">Back to the timer</button></nav>
+    </header>
+    <section class="planner-sheet" aria-label="Post">
+      <div class="ribbons"><button type="button" class="ribbon" role="tab" style="--rib: #a8432e; --rib-dark: #5e1f14"><span>Today</span></button><button type="button" class="ribbon" role="tab" style="--rib: #2f4f8f; --rib-dark: #16264a"><span>Week</span></button><button type="button" class="ribbon" role="tab" style="--rib: #4f7a4a; --rib-dark: #243d21"><span>Board</span></button><button type="button" class="ribbon" role="tab" style="--rib: #6e2b3d; --rib-dark: #3a1420"><span>Month</span></button><button type="button" class="ribbon" role="tab" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button><button type="button" class="ribbon" role="tab" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button><button type="button" class="ribbon" role="tab" aria-selected="true" style="--rib: #9b3a26; --rib-dark: #4e1a10"><span>Post</span><span class="badge">7</span></button></div>
+      <div class="planner-body"><div class="spread post-spread with-tidings">
+<section class="spread-left tidings" aria-label="The day’s tidings">
+  <div class="masthead"><h2 class="name"><span class="initial">T</span>idings</h2><p class="edition">Tuesday 22 December, from Robin’s morning inbox</p></div>
+  <h3 class="t-section">Happening</h3>
+  <div class="tiding"><p class="text">The reading group moves to the back room from January.</p><p class="meta"><span class="from">Slack, yesterday</span></p></div>
+  <div class="tiding"><p class="text">The office is closed from 24 December to 2 January.</p><p class="meta"><span class="from">Email from the office</span></p></div>
+  <p class="the-end"><span class="leaf-mark" aria-hidden="true">❧</span>Finis</p>
+</section>
+<section class="spread-right" aria-label="Letters in the post">
+  <h2 class="rubric"><span class="initial">L</span>etters in the post</h2>
+  <p class="from-line">From <b>Robin’s morning inbox</b>, written today at 7:41.</p>
+  <div class="keep-row"><button class="btn btn-main" type="button">Keep all seven</button></div>
+  <details class="one nocheck" open><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Send Sam chapter notes</span><span class="note late">today</span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Sam asked by email, 16 December.</p><p>Wants your comments on chapter two before Thursday’s meeting. The opening scene matters most.</p><p class="file"><label>File under <select class="blank"><option>Book</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Approve cover proof</span><span class="note soon">tomorrow</span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Email from the printers, 17 December. Check the spine and the back cover text.</p><p class="file"><label>File under <select class="blank"><option>Book</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Renew library books</span><span class="note ">23 Dec</span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Calendar reminder. Three books.</p><p class="file"><label>File under <select class="blank"><option>Life admin</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Answer planning invite</span><span class="note ">4 Jan</span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Winter planning session with the reading group, Monday 4 January, 6 pm.</p><p class="file"><label>File under <select class="blank"><option>Life admin</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Pick launch date<span class="hand-mark" title="Project is a guess">☞</span></span><span class="note "></span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Slack, 18 December. Sam offers 3 or 10 March.</p><p class="file"><label>File under <select class="blank"><option>Book</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Send author photo</span><span class="note "></span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Email from the publisher, 11 December. Any size over 2,000 pixels.</p><p class="file"><label>File under <select class="blank"><option>Book</option></select></label></p><div class="acts"></div></div></details>
+  <details class="one nocheck"><summary class="sum"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Book boiler repair</span><span class="note "></span><span class="quick"><button class="btn btn-soft" type="button">Keep</button><button class="link-btn" type="button">Not for me</button></span><span class="chev" aria-hidden="true"></span></summary><div class="more"><p>Text from the landlord, 9 December. May already be done.</p><p class="file"><label>File under <select class="blank"><option>Life admin</option></select></label></p><div class="acts"></div></div></details>
+</section></div></div>
+    </section>
+  </div>
+</div>
+
+<h2 class="plate-title">III. The task page</h2>
+<p class="caption">An ordinary task, and one that’s waiting. Check back is set to three days later unless changed.</p>
+<div class="pages">
+  <dialog open class="sheet" aria-label="An ordinary task">
+    <div class="sheet-head"><h2 class="title-rubric"><span class="initial">T</span>ask</h2><button class="ribbon-close" type="button">Close</button></div>
+    <div class="sheet-body task-form">
+      <label class="field"><span>Task</span><input type="text" class="title-input" value="Send final cover" /></label>
+      <div class="field"><span>Status</span>
+        <div class="ringed" role="radiogroup" aria-label="Status">
+          <button class="mode" type="button" role="radio" aria-checked="true">To do</button>
+          <button class="mode" type="button" role="radio" aria-checked="false">Doing</button>
+          <button class="mode" type="button" role="radio" aria-checked="false">Waiting</button>
+          <button class="mode" type="button" role="radio" aria-checked="false">Done</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Planned for</span><input type="date" value="2026-12-24" /></label>
+        <label class="field"><span>Due</span><input type="date" value="2026-12-23" /></label>
+      </div>
+      <p class="note-after"><span aria-hidden="true">☞</span>After the due date</p>
+      <div class="grid-2">
+        <label class="field"><span>Project</span><select><option>Book</option></select></label>
+        <label class="field"><span>Remind me at</span><input type="datetime-local" /></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Repeats</span><select><option>Does not repeat</option></select></label>
+        <label class="field"><span>Part of</span><select><option>Nothing, it stands alone</option></select></label>
+      </div>
+      <label class="field"><span>Notes</span><textarea rows="2" placeholder="Details, links…"></textarea></label>
+    </div>
+  </dialog>
+
+  <dialog open class="sheet" aria-label="A waiting task">
+    <div class="sheet-head"><h2 class="title-rubric"><span class="initial">T</span>ask</h2><button class="ribbon-close" type="button">Close</button></div>
+    <div class="sheet-body task-form">
+      <label class="field"><span>Task</span><input type="text" class="title-input" value="Chapter two notes" /></label>
+      <div class="field"><span>Status</span>
+        <div class="ringed" role="radiogroup" aria-label="Status">
+          <button class="mode" type="button" role="radio" aria-checked="false">To do</button>
+          <button class="mode" type="button" role="radio" aria-checked="false">Doing</button>
+          <button class="mode" type="button" role="radio" aria-checked="true">Waiting</button>
+          <button class="mode" type="button" role="radio" aria-checked="false">Done</button>
+        </div>
+      </div>
+      <div class="waiting-on">
+        Waiting on <input class="blank" type="text" value="Sam" aria-label="Who or what you’re waiting on" /><br />
+        Check back <input class="blank" type="date" value="2026-12-22" aria-label="Check back on" />
+        
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Planned for</span><input type="date" /></label>
+        <label class="field"><span>Due</span><input type="date" value="2027-01-08" /></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Project</span><select><option>Book</option></select></label>
+        <label class="field"><span>Remind me at</span><input type="datetime-local" /></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Repeats</span><select><option>Does not repeat</option></select></label>
+        <label class="field"><span>Part of</span><select><option>Nothing, it stands alone</option></select></label>
+      </div>
+      <label class="field"><span>Notes</span><textarea rows="2" placeholder="Details, links…"></textarea></label>
+    </div>
+  </dialog>
+</div>
+
+<h2 class="plate-title">IV. The Week</h2>
+<p class="caption">Dragging changes the planned day. Due dates stay put and show in red.</p>
+<div class="plate plate-3">
+  <div class="planner">
+    <header class="planner-top">
+      <h2 class="brand"><span class="initial">T</span>he Planner</h2>
+      <nav class="planner-nav" aria-label="Planner"><span class="planner-clock">Tuesday <b>9:12</b></span><button class="ink-btn main" type="button">Back to the timer</button></nav>
+    </header>
+    <section class="planner-sheet" aria-label="Week">
+      <div class="ribbons"><button type="button" class="ribbon" role="tab" style="--rib: #a8432e; --rib-dark: #5e1f14"><span>Today</span></button><button type="button" class="ribbon" role="tab" aria-selected="true" style="--rib: #2f4f8f; --rib-dark: #16264a"><span>Week</span></button><button type="button" class="ribbon" role="tab" style="--rib: #4f7a4a; --rib-dark: #243d21"><span>Board</span></button><button type="button" class="ribbon" role="tab" style="--rib: #6e2b3d; --rib-dark: #3a1420"><span>Month</span></button><button type="button" class="ribbon" role="tab" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button><button type="button" class="ribbon" role="tab" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button><button type="button" class="ribbon" role="tab" style="--rib: #9b3a26; --rib-dark: #4e1a10"><span>Post</span><span class="badge">7</span></button></div>
+      <div class="planner-body"><div class="spread">
+<section class="spread-left" aria-label="The week">
+  <div class="nav-row"><button class="round" type="button" aria-label="Previous week">‹</button><h3 class="page-title">21 to 27 December</h3><button class="round" type="button" aria-label="Next week">›</button></div>
+  <div class="spread-row "><p class="date"><span class="num">21</span> <span class="wd">MON</span></p><div class="entries"><p class="falls-due">Was due: <b>Return contract</b>, unplanned</p><span class="entry is-done"><input type="checkbox" class="check" checked aria-label="Done: Check proofs" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Check proofs</span></span></div></div>
+  <div class="spread-row today"><p class="date"><span class="num">22</span> <span class="wd">TUE</span></p><div class="entries"><p class="falls-due">Due: <b>Pay studio rent</b>, unplanned</p><span class="entry"><input type="checkbox" class="check" aria-label="Done: Send final cover" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Send final cover</span><span class="due-note soon">due tomorrow</span></span><span class="entry"><input type="checkbox" class="check" aria-label="Done: Draft introduction" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Draft introduction</span><span class="due-note ">due 8 Jan</span></span><span class="entry"><input type="checkbox" class="check" aria-label="Done: Renew library books" /><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Renew library books</span></span></div></div>
+  <div class="spread-row drop"><p class="date"><span class="num">23</span> <span class="wd">WED</span></p><div class="entries"><p class="falls-due">Due: <b>Send final cover</b>, planned Tuesday</p><span class="entry lifted"><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Sort photographs</span></span></div></div>
+  <div class="spread-row "><p class="date"><span class="num">24</span> <span class="wd">THU</span></p><div class="entries"><form class="add-line"><input type="text" placeholder="Add to Thursday" /></form></div></div>
+</section>
+<section class="spread-right" aria-label="Notes for the week">
+  <h3>Notes for the week</h3><textarea class="grid-paper" rows="6">Ask the printers about their holiday hours.</textarea>
+  <h3>No date</h3><span class="entry"><input type="checkbox" class="check" aria-label="Done: Frame the map" /><span class="p-initial" style="background:#f4d3c0">L</span><span class="title">Frame the map</span></span><span class="entry"><input type="checkbox" class="check" aria-label="Done: Choose cover quotes" /><span class="p-initial" style="background:#cfe0cf">B</span><span class="title">Choose cover quotes</span><span class="due-note ">due 15 Jan</span></span>
+  
+</section></div></div>
+    </section>
+  </div>
+</div>
+
+<h2 class="plate-title">V. The Board</h2>
+<p class="caption">Waiting cards show who it’s with and the check-back date.</p>
+<div class="plate plate-4">
+  <div class="planner">
+    <header class="planner-top">
+      <h2 class="brand"><span class="initial">T</span>he Planner</h2>
+      <nav class="planner-nav" aria-label="Planner"><span class="planner-clock">Tuesday <b>9:12</b></span><button class="ink-btn main" type="button">Back to the timer</button></nav>
+    </header>
+    <section class="planner-sheet" aria-label="Board">
+      <div class="ribbons"><button type="button" class="ribbon" role="tab" style="--rib: #a8432e; --rib-dark: #5e1f14"><span>Today</span></button><button type="button" class="ribbon" role="tab" style="--rib: #2f4f8f; --rib-dark: #16264a"><span>Week</span></button><button type="button" class="ribbon" role="tab" aria-selected="true" style="--rib: #4f7a4a; --rib-dark: #243d21"><span>Board</span></button><button type="button" class="ribbon" role="tab" style="--rib: #6e2b3d; --rib-dark: #3a1420"><span>Month</span></button><button type="button" class="ribbon" role="tab" style="--rib: #5d6b2f; --rib-dark: #2f3814"><span>Projects</span></button><button type="button" class="ribbon" role="tab" style="--rib: #3e5b6e; --rib-dark: #1d2f3b"><span>Notes</span></button><button type="button" class="ribbon" role="tab" style="--rib: #9b3a26; --rib-dark: #4e1a10"><span>Post</span><span class="badge">7</span></button></div>
+      <div class="planner-body"><div class="cols">
+<div class="col"><h3>To do<span>3</span></h3><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Send final cover" /><span class="p-initial" style="background:#cfe0cf">B</span><span>Send final cover</span></div><p class="why">Today, due tomorrow</p></div><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Renew library books" /><span class="p-initial" style="background:#f4d3c0">L</span><span>Renew library books</span></div><p class="why">Today</p></div><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Choose cover quotes" /><span class="p-initial" style="background:#cfe0cf">B</span><span>Choose cover quotes</span></div><p class="why">Due 15 Jan</p></div><form class="add-line"><input type="text" placeholder="Add a task" /></form></div>
+<div class="col"><h3>Doing<span>1</span></h3><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Draft introduction" /><span class="p-initial" style="background:#cfe0cf">B</span><span>Draft introduction</span></div><p class="why">Today, due 8 Jan</p></div></div>
+<div class="col"><h3>Waiting<span>2</span></h3><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Chapter two notes" /><span class="p-initial" style="background:#cfe0cf">B</span><span>Chapter two notes</span></div><p class="why">Sam, check back today</p></div><div class="card"><div class="t"><input type="checkbox" class="check" aria-label="Done: Boiler date" /><span class="p-initial" style="background:#f4d3c0">L</span><span>Boiler date</span></div><p class="why">Landlord, check back Thu</p></div></div>
+<div class="col"><h3>Done<span>2</span></h3><div class="card is-done"><div class="t"><input type="checkbox" class="check" checked aria-label="Done: Answer reading group" /><span class="p-initial" style="background:#f4d3c0">L</span><span>Answer reading group</span></div></div><div class="card is-done"><div class="t"><input type="checkbox" class="check" checked aria-label="Done: Check proofs" /><span class="p-initial" style="background:#cfe0cf">B</span><span>Check proofs</span></div></div></div>
+</div></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

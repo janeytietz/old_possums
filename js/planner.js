@@ -1,12 +1,17 @@
-// The planner: projects, tasks (with parent/child links and tags), due dates,
-// reminders, repeats, follow-ups, archiving, and the session checklist.
+// The planner: projects, tasks (with parent/child links and tags), planned days
+// and due dates, waiting, reminders, repeats, archiving, and the session checklist.
 // Pure-ish data helpers; views live in js/ui/planner-view.js.
+//
+// A task has two dates. `due` is the deadline, and only you (on the task page)
+// or your inbox set it. `planned` is the day you mean to work on it, and it's
+// the one that moves when you drag a task or add it to today.
 
 import { state, update, emit, PROJECT_COLORS } from './store.js';
 import { uid, dayKey } from './util.js';
 
-export const STATUSES = { todo: 'To do', doing: 'Doing', done: 'Done' };
-export const FOLLOW = 'follow-up';
+export const STATUSES = { todo: 'To do', doing: 'Doing', waiting: 'Waiting', done: 'Done' };
+export const FOLLOW = 'follow-up'; // older tasks: finishing one adds a follow-up. New ones use Waiting.
+export const CHECK_BACK_DAYS = 3;
 export const REPEATS = { '': 'Does not repeat', daily: 'Every day', weekly: 'Every week', monthly: 'Every month' };
 
 // ── Lookups ─────────────────────────────────────────────────────────────────
@@ -65,6 +70,52 @@ export function dueLabel(key) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
+/** dueLabel for the middle of a line: 'today', 'tomorrow', 'Thursday', '8 Jan' */
+export function dayWord(key) {
+  const label = dueLabel(key);
+  return ['Today', 'Tomorrow', 'Yesterday'].includes(label) ? label.toLowerCase() : label;
+}
+/** 'due tomorrow', 'was due yesterday', 'due 8 Jan' or '' */
+export function dueNote(t) {
+  if (!t.due || t.status === 'done') return '';
+  return `${t.due < dayKey() ? 'was due' : 'due'} ${dayWord(t.due)}`;
+}
+
+// ── The day's plan ──────────────────────────────────────────────────────────
+/** The day a task sits on: the one you planned, or the day you finished it. */
+export const dayOf = (t) => t.planned || (t.status === 'done' && t.doneAt ? dayKey(new Date(t.doneAt)) : '');
+/** Open, with no day of its own and nobody to wait for. */
+export const unplanned = (t) => t.status !== 'done' && t.status !== 'waiting' && !t.planned;
+
+const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.order ?? 0) - (b.order ?? 0);
+
+/**
+ * Today, as two pages. `planned` is the left one (open first, then finished).
+ * The rest is the right one: what hasn't got a day and might need one. A task
+ * is only ever in one of these.
+ */
+export function todayPages(list, k = dayKey()) {
+  const out = { planned: [], due: [], back: [], earlier: [], doing: [], week: [] };
+  const weekEnd = addDays(k, 7);
+  const finished = [];
+  for (const t of list) {
+    if (t.status === 'done') {
+      if (dayOf(t) === k || (t.doneAt && dayKey(new Date(t.doneAt)) === k)) finished.push(t);
+    } else if (t.planned === k) out.planned.push(t);
+    else if (t.status === 'waiting' && t.checkBack && t.checkBack <= k) out.back.push(t);
+    else if (t.due && t.due <= k) out.due.push(t);
+    else if (t.status === 'waiting' || t.planned > k) continue; // it has its day
+    else if (t.planned) out.earlier.push(t);
+    else if (t.due && t.due <= weekEnd) out.week.push(t);
+    else if (t.status === 'doing') out.doing.push(t);
+  }
+  out.planned = [...sortTasks(out.planned), ...finished.sort((a, b) => a.doneAt - b.doneAt)];
+  for (const part of ['due', 'back', 'week']) out[part].sort(byDue);
+  out.earlier.sort((a, b) => b.planned.localeCompare(a.planned) || byDue(a, b));
+  out.doing = sortTasks(out.doing);
+  return out;
+}
+
 // ── Creating and editing ────────────────────────────────────────────────────
 export function blankTask(fields = {}) {
   return {
@@ -74,7 +125,10 @@ export function blankTask(fields = {}) {
     projectId: state.category || '',
     parentId: '',
     status: 'todo',
+    planned: '',
     due: '',
+    waitingOn: '',
+    checkBack: '',
     remindAt: '',
     repeat: '',
     tags: [],
@@ -138,7 +192,8 @@ export function restoreTasks(list) {
 /**
  * Change status, running the automations:
  *  - a repeating task books its next occurrence
- *  - a "follow-up" task books a follow-up on its date (or in 3 days)
+ *  - a "follow-up" task plans a follow-up on its date (or in 3 days)
+ *  - a waiting task gives up its planned day and gets a day to check back
  *  - when every child of a parent is done, the parent is done too
  * Returns the titles that were completed (for telling buddies).
  */
@@ -149,27 +204,54 @@ export function setStatus(id, status) {
     if (!t || t.status === status) return;
     const was = t.status;
     t.status = status;
-    if (status === 'done') complete(s, t, finished);
-    else if (was === 'done') t.doneAt = 0;
+    if (status === 'done') { complete(s, t, finished); return; }
+    if (was === 'done') t.doneAt = 0;
+    if (status === 'waiting') {
+      t.planned = '';
+      t.checkBack ||= addDays(dayKey(), CHECK_BACK_DAYS);
+      s.session.taskIds = s.session.taskIds.filter((x) => x !== id);
+    } else {
+      t.waitingOn = '';
+      t.checkBack = '';
+    }
   });
   return finished;
+}
+
+/** Tick or untick. Unticking a task that was waiting puts it back to waiting. */
+export function tick(id, done) {
+  const t = taskById(id);
+  if (!t) return [];
+  return setStatus(id, done ? 'done' : t.checkBack || t.waitingOn ? 'waiting' : 'todo');
+}
+
+/** They answered: it's yours again, today. */
+export function heardBack(id) {
+  setStatus(id, 'todo');
+  editTask(id, { planned: dayKey() });
+}
+/** Not yet: ask again in a few days. */
+export function waitLonger(id) {
+  editTask(id, { checkBack: addDays(dayKey(), CHECK_BACK_DAYS) });
 }
 
 function complete(s, t, finished) {
   t.doneAt = Date.now();
   finished.push(t.title);
   if (t.repeat) {
-    const due = nextDue(t.due || dayKey(), t.repeat);
+    // A deadline moves on by the repeat, and so does a planned day. With neither, plan it from today.
+    const due = t.due ? nextDue(t.due, t.repeat) : '';
+    const planned = t.planned || !t.due ? nextDue(t.planned || dayKey(), t.repeat) : '';
     s.tasks.push(blankTask({
       title: t.title, notes: t.notes, projectId: t.projectId, parentId: t.parentId, repeat: t.repeat,
-      tags: t.tags.filter((x) => x !== FOLLOW), due,
-      remindAt: t.remindAt ? `${due}T${t.remindAt.slice(11, 16)}` : '',
+      tags: t.tags.filter((x) => x !== FOLLOW), due, planned,
+      remindAt: t.remindAt ? `${due || planned}T${t.remindAt.slice(11, 16)}` : '',
     }));
   }
   if (t.tags.includes(FOLLOW)) {
     s.tasks.push(blankTask({
       title: `Follow up: ${t.title}`, projectId: t.projectId, parentId: t.parentId,
-      due: t.followUpOn || addDays(dayKey(), 3),
+      planned: t.followUpOn || addDays(dayKey(), CHECK_BACK_DAYS),
     }));
   }
   if (t.parentId) {
@@ -226,8 +308,19 @@ export function moveInSession(id, by) {
   reorderSession(ids);
 }
 
+/** Yours for today: unless it has a day still to come, plan it for now. */
+function planNow(t) {
+  if (!(t.planned >= dayKey())) t.planned = dayKey();
+}
+/** Adding a task to the session plans it for today. If it was waiting, it isn't any more. */
 export function addToSession(id) {
-  update('tasks', (s) => { if (!s.session.taskIds.includes(id)) s.session.taskIds.push(id); });
+  update('tasks', (s) => {
+    const t = s.tasks.find((x) => x.id === id);
+    if (!t) return;
+    if (!s.session.taskIds.includes(id)) s.session.taskIds.push(id);
+    if (t.status === 'waiting') Object.assign(t, { status: 'todo', waitingOn: '', checkBack: '' });
+    if (t.status !== 'done') planNow(t);
+  });
 }
 export function removeFromSession(id) {
   update('tasks', (s) => { s.session.taskIds = s.session.taskIds.filter((x) => x !== id); });
@@ -237,12 +330,14 @@ export function clearDoneFromSession() {
     s.session.taskIds = s.session.taskIds.filter((x) => s.tasks.find((t) => t.id === x)?.status !== 'done');
   });
 }
-/** Automation: picking tasks for a focus session moves them to "doing". */
+/** Automation: starting a focus session moves its tasks to "doing". */
 export function startSession() {
   update('tasks', (s) => {
     for (const id of s.session.taskIds) {
       const t = s.tasks.find((x) => x.id === id);
-      if (t && t.status === 'todo') t.status = 'doing';
+      if (!t) continue;
+      if (t.status === 'todo') t.status = 'doing';
+      if (t.status === 'doing') planNow(t);
     }
   });
 }

@@ -4,7 +4,7 @@
 // one, marked with a pointing hand, is what you're on, and what the mini player shows.
 
 import { state, on } from '../store.js';
-import { $, $$, el, cleanText, icon } from '../util.js';
+import { $, $$, el, cleanText, icon, dayKey } from '../util.js';
 import { sessionTasks, currentSessionTask, addTask, addToSession, removeFromSession, setStatus, reorderSession, moveInSession } from '../planner.js';
 import { toast } from './toast.js';
 
@@ -82,7 +82,7 @@ export function initSession({ onFinished, onOpenTask } = {}) {
               if (many) enableReorder(li, t.id, ul);
               return li;
             })
-          : [el('li', { class: 's-empty' }, 'Nothing picked yet. Add a task, or pick from your planner.')]),
+          : [el('li', { class: 's-empty' }, 'Nothing picked yet.')]),
       );
     }
     if (toggle) toggle.textContent = list.length ? `This session: ${done} of ${list.length} done` : 'Add a task to this session';
@@ -101,7 +101,7 @@ export function initSession({ onFinished, onOpenTask } = {}) {
       const input = form.querySelector('input');
       const title = cleanText(input.value, 120);
       if (!title) return;
-      const t = addTask({ title, status: document.body.dataset.state === 'work' ? 'doing' : 'todo' });
+      const t = addTask({ title, planned: dayKey(), status: document.body.dataset.state === 'work' ? 'doing' : 'todo' });
       addToSession(t.id);
       input.value = '';
       input.focus();
@@ -115,6 +115,6 @@ export function initSession({ onFinished, onOpenTask } = {}) {
   return {
     render,
     closePopover() { if (!pop) return; pop.hidden = true; toggle.setAttribute('aria-expanded', 'false'); },
-    announceIfEmpty() { if (!sessionTasks().length) toast('Tip: add a task or two to this session first.', { timeout: 3500 }); },
+    announceIfEmpty() { if (!sessionTasks().length) toast('No tasks in this session.', { timeout: 3500 }); },
   };
 }

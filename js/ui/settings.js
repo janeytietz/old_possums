@@ -73,14 +73,14 @@ export function initSettings({ timer, buddyPreview, openPost }) {
       return el('div', { class: `pick${fixed ? ' fixed' : ''}`, style: look },
         el('button', {
           type: 'button', class: 'ribbon', style: look, 'aria-pressed': String(kept), 'aria-disabled': fixed ? 'true' : null,
-          'aria-label': `${name}: ${fixed ? 'always kept' : kept ? 'kept. Click to tuck it away' : 'tucked away. Click to bring it back'}`,
+          'aria-label': `${name}: ${fixed ? 'always shown' : kept ? 'shown. Click to hide' : 'hidden. Click to show'}`,
           onclick: () => { if (!fixed) { togglePage(id); renderPages(); } },
         }, el('span', {}, name)),
         el('span', { class: 'roll', 'aria-hidden': 'true' }),
-        el('span', { class: 'note', 'aria-hidden': 'true' }, fixed || (kept ? '' : 'tucked away')));
+        el('span', { class: 'note', 'aria-hidden': 'true' }, fixed || (kept ? '' : 'hidden')));
     }));
-    $('#postIs').textContent = inboxConnected() ? 'Yours is.' : 'None connected yet.';
-    $('#hoursIs').textContent = state.timesheet.on ? 'You do.' : 'You don’t, for now.';
+    $('#postIs').textContent = inboxConnected() ? 'Shown now.' : 'None connected.';
+    $('#hoursIs').textContent = state.timesheet.on ? 'Shown now.' : 'Off.';
   }
 
   // ── A task inbox (Your records) ──
@@ -90,22 +90,22 @@ export function initSettings({ timer, buddyPreview, openPost }) {
       `${feedLabel(f)}, written ${when(f.generatedAt)}. `,
       el('button', {
         class: 'link-btn', type: 'button',
-        onclick: () => { forgetFeed(f.key); toast(`Forgot ${feedLabel(f)}. Its waiting letters have gone; bring it in again any time.`, { timeout: 6000 }); },
-      }, 'Forget it'))));
+        onclick: () => { forgetFeed(f.key); toast(`Removed ${feedLabel(f)} and its waiting letters.`, { timeout: 6000 }); },
+      }, 'Remove'))));
     const folder = state.inbox.folder;
     const box = $('#inboxFolder');
     box.hidden = !folder;
     box.replaceChildren(...(folder ? [
-      isMac ? `The Mac app watches the folder “${folder}” and reads it when anything in it changes. ` : `Old Possum reads the folder “${folder}” when it opens, and every few minutes. `,
-      el('button', { class: 'link-btn', type: 'button', onclick: () => stopFolder() }, isMac ? 'Stop watching it' : 'Stop reading it'),
+      isMac ? `Watching the folder “${folder}”. ` : `Reading the folder “${folder}” every few minutes. `,
+      el('button', { class: 'link-btn', type: 'button', onclick: () => stopFolder() }, 'Stop'),
       folderLine() || '',
     ] : []));
     const conn = $('#connectInbox');
     conn.hidden = !(isMac || canReadFolder);
     conn.textContent = folder ? 'Choose another folder' : isMac ? 'Watch a task inbox folder' : 'Connect a task inbox folder';
     $('#inboxHow').textContent = isMac || canReadFolder
-      ? 'Or bring a feed file in by hand, or drop it onto the page. Feed files end in _possum_inbox.json.'
-      : 'In Chrome or Edge, Old Possum can read a folder by itself. In this browser, bring the feed file in by hand, or drop it onto the page. Feed files end in _possum_inbox.json.';
+      ? 'Files can also be added by hand or dropped on the page. They end in _possum_inbox.json.'
+      : 'Reading a folder needs Chrome or Edge. Here, files can be added by hand or dropped on the page. They end in _possum_inbox.json.';
   }
   on('inbox', () => { if (dlg.open) { renderInbox(); renderPages(); } });
   on('timesheet', () => { if (dlg.open) renderPages(); });
@@ -143,7 +143,7 @@ export function initSettings({ timer, buddyPreview, openPost }) {
             'aria-checked': String(state.profile.beast === b.id),
             'aria-disabled': String(!mine),
             onclick: () => {
-              if (!mine) return toast(`The ${b.name} comes from a bestiary card. Keep finishing sessions to turn one over.`, { timeout: 4500 });
+              if (!mine) return toast(`The ${b.name} comes from a bestiary card.`, { timeout: 4500 });
               update('profile', (s) => { s.profile.beast = b.id; });
               renderBeasts();
               renderCoats();
@@ -196,7 +196,7 @@ export function initSettings({ timer, buddyPreview, openPost }) {
     if (!key) return;
     setKey(key);
     renderClaudeKey();
-    toast('Key saved in this browser. “Pour out your notes” can now sort with Claude.', { timeout: 4000 });
+    toast('Key saved in this browser.', { timeout: 4000 });
   });
   $('#forgetClaudeKey').addEventListener('click', () => {
     setKey('');
@@ -278,8 +278,8 @@ export function initSettings({ timer, buddyPreview, openPost }) {
       const names = new Set(await listShortcuts());
       const missing = [state.quiet.onName, state.quiet.offName].filter((n) => !names.has(n));
       note.textContent = !missing.length
-        ? 'Found both shortcuts. Your Mac goes quiet when you start, and comes back when you stop.'
-        : `Can’t find ${missing.map((n) => `“${n}”`).join(' or ')} in your Shortcuts yet. Make ${missing.length === 1 ? 'it' : 'them'} as below, named exactly so.`;
+        ? 'Both shortcuts found.'
+        : `Can’t find ${missing.map((n) => `“${n}”`).join(' or ')} in your Shortcuts. The names have to match exactly.`;
     } catch (err) {
       note.textContent = err.message || 'Couldn’t look in your Shortcuts.';
     }

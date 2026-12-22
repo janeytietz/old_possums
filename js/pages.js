@@ -6,8 +6,8 @@
 import { state, update, CHOOSABLE_PAGES } from './store.js';
 import { inboxConnected } from './inbox.js';
 
-/** Pages that can't be tucked away, and why (shown under their ribbon). */
-export const ALWAYS = { today: 'always here', notes: 'always here' };
+/** Pages that can't be hidden, and the note under their ribbon. */
+export const ALWAYS = { today: 'always shown', notes: 'always shown' };
 export { CHOOSABLE_PAGES };
 
 export function pageShown(id) {

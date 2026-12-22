@@ -1,7 +1,7 @@
 import Foundation
 import FoundationModels
 
-/// "Pour out your notes", sorted by Apple Intelligence's on-device model
+/// The Notes page, sorted by Apple Intelligence's on-device model
 /// (Foundation Models, macOS 26+). The notes never leave this Mac.
 ///
 /// The structured output uses a schema built at runtime (DynamicGenerationSchema)

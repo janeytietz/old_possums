@@ -183,7 +183,7 @@ function renderHeld() {
   const box = $('#heldBox');
   box.replaceChildren(state.held.length
     ? el('ul', {}, ...state.held.map((h) => el('li', {}, h.text)))
-    : el('p', { class: 'none' }, 'Nothing waited for you. A quiet session.'));
+    : el('p', { class: 'none' }, 'Nothing came up.'));
 }
 
 // ── Letters in the post ─────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ document.addEventListener('drop', async (e) => {
   if (!carriesFiles(e)) return;
   e.preventDefault();
   const files = [...e.dataTransfer.files].filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
-  if (!files.length) return toast('Old Possum takes task inbox files here: they end in _possum_inbox.json.');
+  if (!files.length) return toast('Only task inbox files can be dropped here. They end in _possum_inbox.json.');
   const results = [];
   for (const file of files) {
     try {
@@ -259,7 +259,7 @@ function renderScreen() {
     if (prev === 'work') handOverPigThoughts(s);
     if (prev === 'work' && state.held.length) {
       play('chat');
-      toast(state.held.length === 1 ? 'One thing waited for your break.' : `${state.held.length} things waited for your break.`, { timeout: 4000 });
+      toast(state.held.length === 1 ? 'One thing came up while you worked.' : `${state.held.length} things came up while you worked.`, { timeout: 4000 });
     }
     if (s === 'break') {
       breakIdea = pick(BREAK_IDEAS);
@@ -306,22 +306,22 @@ function captionFor(s) {
   const { bell, limit } = state.deep;
   if (timer.phase === 'meeting') {
     if (s === 'work') return `In a meeting. Your ${buddy()} is keeping quiet.`;
-    return fresh ? `Ready for your meeting. Your ${buddy()} will keep quiet.` : 'Meeting paused.';
+    return fresh ? 'Ready for your meeting.' : 'Meeting paused.';
   }
   if (s === 'work' && timer.deep) {
-    if (timer.limitRung) return `Past ${limit} minutes. Rest at the next stopping point.`;
+    if (timer.limitRung) return `Past ${limit} minutes. Time for a rest.`;
     return task ? `${task}. A soft bell every ${bell} minutes.` : `Deep focus. A soft bell every ${bell} minutes.`;
   }
   if (s === 'work') return task ? `${task}. Your ${buddy()} is writing too.` : `Focus time. Your ${buddy()} is writing too.`;
   if (s === 'break') {
     const mins = Math.round(timer.total / 60e3);
-    if (!timer.running && timer.restFrom === 'deep' && fresh) return `Rest for ${mins} minutes: one for every five you worked.`;
-    if (!timer.running && timer.restFrom === 'meeting' && fresh) return `A long meeting. Take ${mins} before the next thing.`;
-    return timer.running ? `Break. Your ${buddy()} has put its quill down.` : 'Break time. Start it when you’re ready.';
+    if (!timer.running && timer.restFrom === 'deep' && fresh) return `${mins} minutes of rest.`;
+    if (!timer.running && timer.restFrom === 'meeting' && fresh) return `A ${mins}-minute break after a long meeting.`;
+    return timer.running ? `Break. Your ${buddy()} has put its quill down.` : 'Break time.';
   }
-  if (!fresh) return `Paused. Your ${buddy()} is waiting for you.`;
-  if (timer.deep) return `No set end. A soft bell every ${bell} minutes, and a reminder to rest at ${limit}.`;
-  return 'Ready when you are.';
+  if (!fresh) return 'Paused.';
+  if (timer.deep) return `No set end. A soft bell every ${bell} minutes, and a rest reminder at ${limit}.`;
+  return 'Ready.';
 }
 
 // ── What kind of time it is ─────────────────────────────────────────────────
@@ -405,7 +405,7 @@ onCommand('completeTask', (id) => completeFromMini(id));
 onCommand('addTask', (title) => {
   const clean = cleanText(title, 120);
   if (!clean) return;
-  const t = addTask({ title: clean, status: screen() === 'work' ? 'doing' : 'todo' });
+  const t = addTask({ title: clean, planned: dayKey(), status: screen() === 'work' ? 'doing' : 'todo' });
   addToSession(t.id);
 });
 onCommand('toggleTask', (id) => {
@@ -483,7 +483,7 @@ timer.addEventListener('complete', (e) => {
   const { phase, next, cards: counts } = e.detail;
   if (phase === 'meeting') {
     // No bell: you ended it yourself. A long one is followed by a break, offered.
-    if (next === 'short') toast(`That was a long meeting. Take ${Math.round(timer.total / 60e3)} minutes before the next thing?`, { action: 'Start break', onAction: () => timer.start(), timeout: 10000 });
+    if (next === 'short') toast(`That was a long meeting. A ${Math.round(timer.total / 60e3)}-minute break?`, { action: 'Start break', onAction: () => timer.start(), timeout: 10000 });
     rejoinRoomClock();
     return;
   }
@@ -498,7 +498,7 @@ timer.addEventListener('complete', (e) => {
     if (won) setTimeout(() => cardsView.offer(), 900);
   } else {
     play('focus');
-    toast('Break’s over. Ready when you are.');
+    toast('Break’s over.');
     notify('Back to focus', `Your ${buddy()} is picking up its quill.`);
   }
 });
@@ -509,8 +509,8 @@ timer.addEventListener('bell', (e) => play(e.detail.minutes % 60 === 0 ? 'hour' 
 timer.addEventListener('limit', (e) => {
   const mins = e.detail.minutes;
   play('limit');
-  toast(`That’s ${mins} minutes of deep focus. Rest at the next stopping point.`, { action: 'Rest now', onAction: () => timer.finish(), timeout: 15000 });
-  notify(`${mins} minutes of deep focus`, 'Time to rest when you reach a stopping point.');
+  toast(`${mins} minutes of deep focus. Time for a rest.`, { action: 'Rest now', onAction: () => timer.finish(), timeout: 15000 });
+  notify(`${mins} minutes of deep focus`, 'Time for a rest.');
   renderScreen();
 });
 
@@ -531,7 +531,7 @@ function notify(title, body) {
 on('levelup', (level) => {
   if (working()) return hold(`You reached level ${level}.`);
   play('levelup');
-  toast(`Level ${level}! Your ${buddy()} is proud of you.`, { timeout: 6000 });
+  toast(`Level ${level}.`, { timeout: 6000 });
 });
 
 on('streakMilestone', (days) => hold(`${days} days running.`));
@@ -631,7 +631,7 @@ $('#roomName').addEventListener('input', (e) => update('profile', (s) => { s.pro
 function needName() {
   if (state.profile.name) return false;
   $('#roomName').focus();
-  toast('Add your name first so buddies know who you are.');
+  toast('Add your name first.');
   return true;
 }
 
@@ -646,7 +646,7 @@ $('#leaveRoom').addEventListener('click', () => { leaveRoom(); roomDialog.close(
 $('#copyInvite').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText($('#inviteLink').value);
-    toast('Invite link copied. Send it to a friend.');
+    toast('Invite link copied.');
   } catch {
     $('#inviteLink').select();
     toast('Press ⌘C or Ctrl+C to copy.');
@@ -659,7 +659,7 @@ $('#followToggle').addEventListener('change', (e) => {
   else if (!e.target.checked) {
     timer.release();
     timer.refreshDurations();
-    toast('Using your own timer. Buddies still see how you’re doing.');
+    toast('Using your own timer.');
   }
   renderSync();
   sharePresence();
@@ -719,7 +719,7 @@ async function joinRoom(code, created = false) {
   }
   if (room !== r) return;
   if (created) {
-    toast('Room ready. Copy the invite link and send it to a friend.');
+    toast('Room ready.');
     if (sharesClock() && (timer.running || timer.remaining < timer.total)) r.shareTimer(timer.snapshot(), timer.durations());
   } else if (roomDialog.open) roomDialog.close();
 }
@@ -758,9 +758,9 @@ function renderRoomStatus() {
   if (!room) return;
   const text = {
     connecting: 'Connecting…',
-    waiting: 'Connected. Waiting for buddies: share the link below.',
+    waiting: 'Connected. Nobody else is here yet.',
     connected: `${n + 1} of you studying together`,
-    offline: 'Can’t reach the matchmaking relays. Check your connection; it keeps retrying.',
+    offline: 'Can’t connect. Still trying.',
   }[room.status === 'connected' && !n ? 'waiting' : room.status];
   $('#roomStatus').textContent = text;
   $('#roomStatusDot').className = `dot ${room.status === 'connected' ? 'ok' : room.status === 'offline' ? 'bad' : 'wait'}`;
@@ -771,10 +771,10 @@ function renderSync() {
   const t = room?.timerState;
   const d = t?.durations;
   $('#syncNote').textContent = !room ? ''
-    : timer.phase === 'meeting' ? 'In a meeting your clock steps out of the room’s, and rejoins after.'
-    : state.mode === 'deep' ? 'Deep focus keeps its own clock. The room sees you’re focusing.'
+    : timer.phase === 'meeting' ? 'Your timer rejoins the room’s after the meeting.'
+    : state.mode === 'deep' ? 'Deep focus uses its own timer.'
     : state.room.follow
-      ? t ? `Everyone focuses and breaks together (${d.focus} and ${d.short} min).` : 'Start the timer and buddies who join will follow it.'
+      ? t ? `Everyone focuses and breaks together (${d.focus} and ${d.short} min).` : 'Buddies who join will follow your timer.'
       : 'You’re on your own timer.';
 }
 
@@ -912,7 +912,7 @@ startInbox({ onPicked: (results) => reportBrought(results.length ? results : [{ 
 if (state._migrated) toast('Brought over your tasks, notes and stats from the old version.', { timeout: 7000 });
 if (finishedAway) toast(`Your ${PHASES[finishedAway].toLowerCase()} finished while you were away.`, { timeout: 7000 });
 if (!state.profile.name && !state._migrated) {
-  setTimeout(() => toast('Welcome! Meet your possum, and add your name in Settings.', { action: 'Open', onAction: () => $('#settingsBtn').click(), timeout: 9000 }), 800);
+  setTimeout(() => toast('Welcome. Your name goes in Settings.', { action: 'Open', onAction: () => $('#settingsBtn').click(), timeout: 9000 }), 800);
 }
 
 const invited = parseRoomCode(location.hash);

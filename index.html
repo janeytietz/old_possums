@@ -119,7 +119,7 @@
     <div id="pigSpot" class="pig-spot">
       <div id="pigPop" class="pig-pop leaf plain" role="dialog" aria-labelledby="pigPopTitle" hidden>
         <h2 id="pigPopTitle" class="rubric"><span class="initial">F</span>eed the pig</h2>
-        <p class="aside">A stray thought pulling at you? Give it to the pig. When the session’s over, it puts it on your Notes page.</p>
+        <p class="aside">Stray thoughts go here, then on your Notes page after the session.</p>
         <form id="pigForm" class="quick-add" autocomplete="off">
           <input id="pigInput" type="text" maxlength="200" placeholder="buy oat milk, email Sam…" aria-label="A stray thought" />
           <button class="btn btn-soft" type="submit">Feed it</button>
@@ -137,7 +137,7 @@
         <h2 id="chatTitle" class="rubric"><span class="initial">R</span>oom chat</h2>
         <div id="chatLog" class="chat-log" aria-live="polite"></div>
         <form id="chatForm" class="chat-form" autocomplete="off">
-          <input id="chatInput" type="text" maxlength="280" placeholder="Say hi on your break" aria-label="Chat message" />
+          <input id="chatInput" type="text" maxlength="280" placeholder="Message" aria-label="Chat message" />
           <button class="btn btn-soft" type="submit">Send</button>
         </form>
       </section>
@@ -228,7 +228,7 @@
       <button class="ribbon-close" value="close">Close</button>
     </form>
     <div id="roomOut" class="sheet-body">
-      <p class="lede">Study live with friends. You can see each other while you work, nobody gets pinged until their break, and you can share one timer so you all focus and break together.</p>
+      <p class="lede">Study live with friends, on a shared timer or your own. Messages wait until breaks.</p>
       <div class="room-start">
         <button id="createRoom" class="btn btn-main" type="button">Start a new room</button>
         <form id="joinForm" class="join-form" autocomplete="off">
@@ -297,21 +297,21 @@
           In deep focus, ring a soft bell every <input id="setBell" class="blank num" type="number" min="5" max="240" aria-label="Minutes between bells" /> minutes,
           and remind me to rest at <input id="setLimit" class="blank num" type="number" min="10" max="240" aria-label="Minutes before the reminder to rest" /> minutes.
         </p>
-        <p class="aside">When you stop, the rest is sized to the work: a minute for every five, from 5 to 30.</p>
+        <p class="aside">Rests after deep focus are a fifth of the time worked, between 5 and 30 minutes.</p>
         <label class="switch"><input id="setMeetBreak" type="checkbox" /><span class="track"></span><span>Offer a break after a long meeting</span></label>
         <p class="line">
           A meeting is long after <input id="setMeetLong" class="blank num" type="number" min="5" max="240" aria-label="Minutes before a meeting counts as long" /> minutes,
           and the break is <input id="setMeetRest" class="blank num" type="number" min="1" max="30" aria-label="Break after a long meeting, in minutes" /> minutes.
         </p>
-        <p class="aside">In a meeting Old Possum makes no sound, your buddy keeps quiet, and anything that comes up waits until the meeting ends.</p>
+        <p class="aside">Meetings are silent. Anything that comes up is held until the end.</p>
       </section>
 
       <section>
         <h3 class="rubric"><span class="initial">Y</span>our planner</h3>
-        <p class="line">Keep these bookmarks in my planner. Click one to tuck it away, or to bring it back.</p>
+        <p class="line">Bookmarks in my planner. Click to show or hide.</p>
         <div id="pagePicker" class="chooser" role="group" aria-label="Planner pages"></div>
-        <p class="aside">A tucked-away page keeps everything on it: bring its ribbon back and it’s as you left it. Notes stays, because it’s where the pig leaves your stray thoughts.</p>
-        <p class="line">Some pages come and go by themselves:</p>
+        <p class="aside">Hidden pages keep what’s on them. Notes is always shown, for the pig.</p>
+        <p class="line">Shown when they’re in use:</p>
         <ul class="comes-goes">
           <li><span class="dot" style="--rib: #9b3a26" aria-hidden="true"></span><span><b>Post</b>, while a task inbox is connected.</span> <span id="postIs" class="muted"></span></li>
           <li><span class="dot" style="--rib: #5b3f7a" aria-hidden="true"></span><span><b>Hours</b>, while you keep a timesheet.</span> <span id="hoursIs" class="muted"></span></li>
@@ -320,7 +320,7 @@
 
       <section>
         <h3 class="rubric"><span class="initial">P</span>rojects</h3>
-        <p class="aside">The parts of your life you work on. They group your tasks and the tally of your hours.</p>
+        <p class="aside">Projects group your tasks and hours.</p>
         <div id="catEditor" class="cat-editor"></div>
         <button id="addCategory" class="btn btn-soft" type="button">Add a project</button>
         <p class="line">Move finished tasks to the archive after <input id="setArchive" class="blank num" type="number" min="1" max="60" aria-label="Days before archiving" /> days.</p>
@@ -334,7 +334,7 @@
 
       <section>
         <h3 class="rubric"><span class="initial">W</span>hat your buddy says</h3>
-        <label class="switch"><input id="setTalks" type="checkbox" /><span class="track"></span><span>Let it say a kind word before you start and on rests</span></label>
+        <label class="switch"><input id="setTalks" type="checkbox" /><span class="track"></span><span>Talk before sessions and on rests</span></label>
         <label class="field"><span class="aside">Its sayings, one to a line</span><textarea id="setMessages" class="ruled" rows="6"></textarea></label>
       </section>
 
@@ -352,17 +352,17 @@
             <button id="checkQuiet" class="link-btn" type="button">Check they’re there</button>
           </p>
           <p id="quietNote" class="aside" aria-live="polite"></p>
-          <p class="aside">Apps can’t switch Do Not Disturb themselves, but your own shortcuts can. Make them once in the Shortcuts app: a new shortcut with the action <b>Set Focus</b>, set to turn <b>Do Not Disturb</b> on until turned off, named as above; and a second that turns it off. Do Not Disturb silences texts and other notifications, and their sounds. The whoosh Messages makes when you send a text is its own: turn it off in Messages, Settings, General, Play sound effects.</p>
+          <p class="aside">This runs two shortcuts of your own, made in the Shortcuts app and named as above. The first has the action <b>Set Focus</b>, with <b>Do Not Disturb</b> on until turned off. The second turns it off. Texts and other notifications are silenced. The sound of sending a text is a separate setting: Messages, Settings, General, Play sound effects.</p>
         </div>
-        <p id="quietWeb" class="aside" hidden>Quieting your Mac (Do Not Disturb during meetings and focus) works in the Old Possum Mac app. Here, Old Possum itself still keeps quiet in meetings.</p>
+        <p id="quietWeb" class="aside" hidden>Do Not Disturb can only be set from the Mac app.</p>
       </section>
 
       <section>
         <h3 class="rubric"><span class="initial">S</span>orting notes with Claude</h3>
-        <p class="aside">“Pour out your notes” can ask Claude to sort your notes into tasks, with your own Anthropic API key. The key stays in this browser and is never put in a backup copy. When you sort with Claude, your notes, today’s date and your project names are sent to Anthropic, and the use is billed to your Anthropic account.</p>
+        <p class="aside">Claude can sort the Notes page into tasks, using your own Anthropic API key. The key stays in this browser and is left out of copies. Sorting sends your notes, today’s date and your project names to Anthropic, and is billed to your Anthropic account.</p>
         <p class="line"><label for="setClaudeKey">My API key</label> <input id="setClaudeKey" class="blank wide" type="password" autocomplete="off" spellcheck="false" placeholder="paste it here" /> <button id="forgetClaudeKey" class="link-btn" type="button">Forget it</button></p>
         <p id="claudeKeyNote" class="aside" aria-live="polite"></p>
-        <p class="aside">Make a key in the Anthropic Console (console.anthropic.com), under API keys.</p>
+        <p class="aside">Keys are made at console.anthropic.com, under API keys.</p>
       </section>
 
       <section>
@@ -379,14 +379,14 @@
       <section>
         <h3 class="rubric"><span class="initial">Y</span>our records</h3>
         <label class="switch"><input id="setTimesheet" type="checkbox" /><span class="track"></span><span>Keep a timesheet of my focus and meetings (the Hours page in the planner)</span></label>
-        <p class="aside">Everything is kept in this browser. Make a copy to move it to another computer or browser.</p>
+        <p class="aside">Everything is kept in this browser. A copy can be opened in another one.</p>
         <div class="row">
           <button id="exportData" class="btn btn-soft" type="button">Make a copy</button>
           <label class="btn btn-soft file-btn">Bring in a copy<input id="importData" type="file" accept="application/json,.json" hidden /></label>
           <button id="resetData" class="btn btn-quiet danger" type="button">Start a fresh book</button>
         </div>
         <div id="inboxBox" class="inbox-set">
-          <p class="line">Tasks from a <b>task inbox</b> (the Old Possum inbox, run with Claude) come as letters to the planner’s Post, and wait there until you keep them or turn them away.</p>
+          <p class="line">Tasks from a <b>task inbox</b> (the Old Possum inbox, run with Claude) arrive in the planner’s Post.</p>
           <ul id="inboxFeeds" class="inbox-feeds"></ul>
           <p id="inboxFolder" class="aside"></p>
           <div class="row">

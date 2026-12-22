@@ -65,7 +65,7 @@ export function renderStats(root) {
           ),
         ),
       )
-    : el('p', { class: 'empty' }, 'Finish a focus session and your time shows up here.');
+    : el('p', { class: 'empty' }, 'No focus time yet.');
 
   root.replaceChildren(
     kpis,

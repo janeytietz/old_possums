@@ -110,7 +110,7 @@ export function initPip({ timer, buddies, task, next = () => null, complete = ()
     const t = task();
     const onTask = timer.phase === 'focus' && !!t;
     shownId = onTask ? t.id : '';
-    ui.taskText.textContent = timer.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : timer.phase === 'focus' ? t?.title || (timer.running ? 'Focus time' : 'Ready when you are') : 'Quill down. A break.';
+    ui.taskText.textContent = timer.phase === 'meeting' ? 'In a meeting. Keeping quiet.' : timer.phase === 'focus' ? t?.title || (timer.running ? 'Focus time' : 'Ready') : 'Quill down. A break.';
     ui.taskText.title = onTask ? t.title : ''; // the whole name on hover when it's cut short
     ui.done.hidden = !onTask;
     ui.done.checked = false;

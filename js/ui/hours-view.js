@@ -143,13 +143,13 @@ export function renderHours(rerender) {
     weekOffset ? el('button', { class: 'link-btn', type: 'button', onclick: () => go(0) }, 'Back to this week') : null));
 
   if (!state.timesheet.on) {
-    page.append(el('p', { class: 'aside' }, 'The timesheet is off, so new time isn’t being written down. Turn it on in Settings, under Your records.'));
+    page.append(el('p', { class: 'aside' }, 'The timesheet is off. It’s in Settings, under Your records.'));
   }
 
   if (!w.entries.length) {
     page.append(el('p', { class: 'empty' }, weekOffset > 0
-      ? 'Nothing written down for that week yet.'
-      : 'No hours written down this week. Start a focus or a meeting, and each stretch of it appears here.'));
+      ? 'No hours that week.'
+      : 'No hours yet this week.'));
     return page;
   }
 
@@ -190,7 +190,7 @@ export function renderHours(rerender) {
   page.append(el('div', { class: 'row hours-actions' },
     el('button', {
       class: 'btn btn-soft', type: 'button',
-      onclick: async () => toast(await copyText(weekText(w)) ? 'The week is copied. Paste it into your timesheet or a spreadsheet.' : 'Couldn’t copy. Try again.', { timeout: 4000 }),
+      onclick: async () => toast(await copyText(weekText(w)) ? 'Week copied.' : 'Couldn’t copy. Try again.', { timeout: 4000 }),
     }, 'Copy the week'),
     el('button', {
       class: 'btn btn-soft', type: 'button',
@@ -207,7 +207,7 @@ export function renderHours(rerender) {
   // Day by day: each stretch, with what you were on. Strike out a mistake.
   const names = Object.fromEntries(state.categories.map((c) => [c.id, c.name]));
   const byDay = w.days.map((d) => [d, w.entries.filter((b) => dayKey(new Date(b.start)) === d)]).filter(([, list]) => list.length);
-  page.append(el('h4', { class: 'small-caps hours-h' }, 'Each stretch, as it was written down'));
+  page.append(el('h4', { class: 'small-caps hours-h' }, 'Every entry'));
   for (const [d, list] of byDay.reverse()) {
     page.append(el('section', { class: 'hours-day' },
       el('h5', {}, `${fmtDay(d, { weekday: 'long' })} ${num(d)}`),
